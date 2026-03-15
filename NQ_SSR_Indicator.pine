@@ -1,0 +1,72 @@
+//@version=6
+indicator(
+    title            = "NQ SSR Indicator",
+    shorttitle       = "SSR",
+    overlay          = true,
+    max_boxes_count  = 500,
+    max_lines_count  = 500,
+    max_labels_count = 500,
+    max_bars_back    = 500
+)
+
+// ── DRAWING POOLS ─────────────────────────────────────────────────────────────
+// Shared FIFO drawing pools — all phases push drawing IDs into these arrays.
+// Phase 3: BOS lines + sweep labels → linePool, labelPool
+// Phase 4: FVG/OB boxes → boxPool
+// Phase 5: confluence labels → labelPool
+var linePool  = array.new<line>(0)
+var labelPool = array.new<label>(0)
+var boxPool   = array.new<box>(0)
+
+// Per-pool size constants — total across all phases must stay under 500 per type
+var int MAX_LEVEL_LINES  = 10   // 4 reference levels × 2 days = 8 lines max; 10 is safe
+var int MAX_LEVEL_LABELS = 10   // matching labels for PDH/PDL/ONH/ONL
+var int MAX_BOX_OBJECTS  = 200  // reserved for Phase 4 zone boxes (FVG, OB)
+var int DRAWING_LOOKBACK = 100  // configurable cleanup depth; tuned in Phase 4
+
+// ── MTF PLUMBING ──────────────────────────────────────────────────────────────
+// Consolidated request.security() calls via tuple returns — one call per timeframe.
+// Phase 2 bias engine and Phase 5 confluence expand these tuples; do NOT add new calls.
+// MTF-02: explicit lookahead=barmerge.lookahead_off on every call (no future-bar leakage).
+// MTF-03: 2 unique calls total — well under the 40-call budget.
+[htf4h_high, htf4h_low, htf4h_close] = request.security(
+    syminfo.tickerid, "240",
+    [high, low, close],
+    lookahead = barmerge.lookahead_off
+)
+
+[htf1h_high, htf1h_low, htf1h_close] = request.security(
+    syminfo.tickerid, "60",
+    [high, low, close],
+    lookahead = barmerge.lookahead_off
+)
+
+// ── DAY TRACKING ──────────────────────────────────────────────────────────────
+// Use time_tradingday (not dayofmonth) — dayofmonth misfires on overnight NQ bars.
+// A Sunday 6pm bar has dayofmonth=Sunday but belongs to Monday's trading session.
+bool isNewTradingDay = time_tradingday != time_tradingday[1]
+
+// RTH open (9:30am ET) — VWAP anchor point; ONH/ONL freeze trigger; session boundary.
+// time("1", ...) uses 1-minute resolution string for a narrow 1-bar window.
+// On coarser timeframes this fires on the bar that CONTAINS 9:30 ET.
+bool isRthOpen = not na(time("1", "0930-0931", "America/New_York"))
+
+// ── SESSION DETECTION ─────────────────────────────────────────────────────────
+// All time() calls use "America/New_York" IANA timezone (LVLS-04).
+// IANA identifiers handle DST automatically — never use bare UTC offsets (e.g., "UTC-5").
+bool inLondonNY    = not na(time("", "0800-1030", "America/New_York"))
+bool inNYOpen      = not na(time("", "0930-1100", "America/New_York"))
+bool inMiddayChop  = not na(time("", "1100-1330", "America/New_York"))
+bool inNYAfternoon = not na(time("", "1330-1500", "America/New_York"))
+bool inPowerHour   = not na(time("", "1500-1600", "America/New_York"))
+
+// First-bar-of-session helpers — gate session labels on these to prevent label pile-up.
+// (Pitfall 6 in RESEARCH.md: creating labels every bar inside a session = hundreds of overlaps.)
+bool isLondonNYStart    = inLondonNY    and not inLondonNY[1]
+bool isNYOpenStart      = inNYOpen      and not inNYOpen[1]
+bool isMiddayChopStart  = inMiddayChop  and not inMiddayChop[1]
+bool isNYAfternoonStart = inNYAfternoon and not inNYAfternoon[1]
+bool isPowerHourStart   = inPowerHour   and not inPowerHour[1]
+
+// FNDN-03: All drawing operations and level updates gate on barstate.isconfirmed
+// DO NOT draw or update var state on partially-formed live bars
