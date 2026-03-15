@@ -31,7 +31,12 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. VWAP line plots as a continuous overlay and updates each bar
   4. Session windows (London-NY Overlap, NY Open Drive, Midday Chop, NY Afternoon, Power Hour) are visually marked with correct ET start/end times, including across a DST boundary
   5. Adding 100+ bars of price action does not cause drawing objects to pile up or disappear unexpectedly — FIFO pool management keeps totals within declared limits
-**Plans**: TBD
+**Plans**: 3 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Indicator scaffold: indicator() declaration, FIFO drawing pool arrays, MTF request.security() stubs, session and day boundary boolean helpers
+- [ ] 01-02-PLAN.md — Reference levels: PDH/PDL (with prior-day persistence), ONH/ONL (with RTH freeze), RTH-anchored VWAP
+- [ ] 01-03-PLAN.md — Session shading: bgcolor() windows for all five sessions with priority logic, one-shot labels, Phase 1 visual checkpoint
 
 ### Phase 2: HTF Bias Engine
 **Goal**: The indicator displays a glanceable bias dashboard panel showing 4H structural bias, 1H BOS direction, VWAP positioning, and a volatility regime label — all derived from confirmed bars with no repainting.
@@ -94,7 +99,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/TBD | Not started | - |
+| 1. Foundation | 0/3 | In progress | - |
 | 2. HTF Bias Engine | 0/TBD | Not started | - |
 | 3. Sweep and BOS Detection | 0/TBD | Not started | - |
 | 4. Zone Detection | 0/TBD | Not started | - |
