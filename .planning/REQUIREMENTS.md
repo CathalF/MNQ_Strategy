@@ -130,58 +130,58 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FNDN-01 | — | Pending |
-| FNDN-02 | — | Pending |
-| FNDN-03 | — | Pending |
-| FNDN-04 | — | Pending |
-| FNDN-05 | — | Pending |
-| LVLS-01 | — | Pending |
-| LVLS-02 | — | Pending |
-| LVLS-03 | — | Pending |
-| LVLS-04 | — | Pending |
-| LVLS-05 | — | Pending |
-| SESS-01 | — | Pending |
-| SESS-02 | — | Pending |
-| SESS-03 | — | Pending |
-| SESS-04 | — | Pending |
-| BIAS-01 | — | Pending |
-| BIAS-02 | — | Pending |
-| BIAS-03 | — | Pending |
-| BIAS-04 | — | Pending |
-| BIAS-05 | — | Pending |
-| VOLT-01 | — | Pending |
-| VOLT-02 | — | Pending |
-| VOLT-03 | — | Pending |
-| SWEP-01 | — | Pending |
-| SWEP-02 | — | Pending |
-| SWEP-03 | — | Pending |
-| SWEP-04 | — | Pending |
-| BOS-01 | — | Pending |
-| BOS-02 | — | Pending |
-| BOS-03 | — | Pending |
-| BOS-04 | — | Pending |
-| ZONE-01 | — | Pending |
-| ZONE-02 | — | Pending |
-| ZONE-03 | — | Pending |
-| ZONE-04 | — | Pending |
-| ZONE-05 | — | Pending |
-| CONF-01 | — | Pending |
-| CONF-02 | — | Pending |
-| CONF-03 | — | Pending |
-| CONF-04 | — | Pending |
-| SSRP-01 | — | Pending |
-| SSRP-02 | — | Pending |
-| SSRP-03 | — | Pending |
-| SSRP-04 | — | Pending |
-| MTF-01 | — | Pending |
-| MTF-02 | — | Pending |
-| MTF-03 | — | Pending |
+| FNDN-01 | Phase 1 | Pending |
+| FNDN-02 | Phase 1 | Pending |
+| FNDN-03 | Phase 1 | Pending |
+| FNDN-04 | Phase 6 | Pending |
+| FNDN-05 | Phase 6 | Pending |
+| LVLS-01 | Phase 1 | Pending |
+| LVLS-02 | Phase 1 | Pending |
+| LVLS-03 | Phase 1 | Pending |
+| LVLS-04 | Phase 1 | Pending |
+| LVLS-05 | Phase 1 | Pending |
+| SESS-01 | Phase 1 | Pending |
+| SESS-02 | Phase 1 | Pending |
+| SESS-03 | Phase 1 | Pending |
+| SESS-04 | Phase 1 | Pending |
+| BIAS-01 | Phase 2 | Pending |
+| BIAS-02 | Phase 2 | Pending |
+| BIAS-03 | Phase 2 | Pending |
+| BIAS-04 | Phase 2 | Pending |
+| BIAS-05 | Phase 2 | Pending |
+| VOLT-01 | Phase 2 | Pending |
+| VOLT-02 | Phase 2 | Pending |
+| VOLT-03 | Phase 2 | Pending |
+| SWEP-01 | Phase 3 | Pending |
+| SWEP-02 | Phase 3 | Pending |
+| SWEP-03 | Phase 3 | Pending |
+| SWEP-04 | Phase 3 | Pending |
+| BOS-01 | Phase 3 | Pending |
+| BOS-02 | Phase 3 | Pending |
+| BOS-03 | Phase 3 | Pending |
+| BOS-04 | Phase 3 | Pending |
+| ZONE-01 | Phase 4 | Pending |
+| ZONE-02 | Phase 4 | Pending |
+| ZONE-03 | Phase 4 | Pending |
+| ZONE-04 | Phase 4 | Pending |
+| ZONE-05 | Phase 4 | Pending |
+| CONF-01 | Phase 5 | Pending |
+| CONF-02 | Phase 5 | Pending |
+| CONF-03 | Phase 5 | Pending |
+| CONF-04 | Phase 5 | Pending |
+| SSRP-01 | Phase 5 | Pending |
+| SSRP-02 | Phase 5 | Pending |
+| SSRP-03 | Phase 5 | Pending |
+| SSRP-04 | Phase 5 | Pending |
+| MTF-01 | Phase 1 | Pending |
+| MTF-02 | Phase 1 | Pending |
+| MTF-03 | Phase 1 | Pending |
 
 **Coverage:**
-- v1 requirements: 45 total
-- Mapped to phases: 0
-- Unmapped: 45 ⚠️
+- v1 requirements: 46 total
+- Mapped to phases: 46
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-03-15*
-*Last updated: 2026-03-15 after initial definition*
+*Last updated: 2026-03-15 after roadmap creation*
