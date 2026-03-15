@@ -248,3 +248,11 @@ if barstate.islast
         if array.size(labelPool) > MAX_LEVEL_LABELS
             label.delete(array.shift(labelPool))
 
+// ── VWAP ──────────────────────────────────────────────────────────────────────
+// RTH-anchored VWAP (LVLS-03): reset accumulation at 9:30am ET, not at Globex 6pm open.
+// ta.vwap(source, anchor) resets whenever anchor fires true — isRthOpen provides that.
+// DO NOT use ta.vwap(hlc3) without anchor: on NQ1! it anchors to Globex 6pm (Pitfall 1).
+// plot() is a continuous overlay line; it does NOT consume max_lines_count budget.
+// Phase 2 bias engine implements the ±5-point neutral band logic — not drawn here.
+float vwapValue = ta.vwap(hlc3, isRthOpen)
+plot(vwapValue, color=color.purple, linewidth=2, title="VWAP (RTH)")
