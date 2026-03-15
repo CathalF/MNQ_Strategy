@@ -25,10 +25,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Session Management
 
-- [ ] **SESS-01**: User can see visual session boundary markers for London-NY Overlap (08:00-10:30 ET)
-- [ ] **SESS-02**: User can see visual session boundary markers for NY Open Drive (09:30-11:00 ET)
-- [ ] **SESS-03**: User can see Midday Chop zone marked (11:00-13:30 ET) as a no-new-entry period
-- [ ] **SESS-04**: User can see NY Afternoon (13:30-15:00 ET) and Power Hour (15:00-16:00 ET) sessions
+- [x] **SESS-01**: User can see visual session boundary markers for London-NY Overlap (08:00-10:30 ET)
+- [x] **SESS-02**: User can see visual session boundary markers for NY Open Drive (09:30-11:00 ET)
+- [x] **SESS-03**: User can see Midday Chop zone marked (11:00-13:30 ET) as a no-new-entry period
+- [x] **SESS-04**: User can see NY Afternoon (13:30-15:00 ET) and Power Hour (15:00-16:00 ET) sessions
 
 ### HTF Bias
 
@@ -140,10 +140,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LVLS-03 | Phase 1 | Complete |
 | LVLS-04 | Phase 1 | Complete (01-01) |
 | LVLS-05 | Phase 1 | Complete |
-| SESS-01 | Phase 1 | Pending |
-| SESS-02 | Phase 1 | Pending |
-| SESS-03 | Phase 1 | Pending |
-| SESS-04 | Phase 1 | Pending |
+| SESS-01 | Phase 1 | Complete |
+| SESS-02 | Phase 1 | Complete |
+| SESS-03 | Phase 1 | Complete |
+| SESS-04 | Phase 1 | Complete |
 | BIAS-01 | Phase 2 | Pending |
 | BIAS-02 | Phase 2 | Pending |
 | BIAS-03 | Phase 2 | Pending |
