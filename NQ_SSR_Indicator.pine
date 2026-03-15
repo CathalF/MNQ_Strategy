@@ -256,3 +256,126 @@ if barstate.islast
 // Phase 2 bias engine implements the ±5-point neutral band logic — not drawn here.
 float vwapValue = ta.vwap(hlc3, isRthOpen)
 plot(vwapValue, color=color.purple, linewidth=2, title="VWAP (RTH)")
+
+// ── SESSION SHADING ────────────────────────────────────────────────────────────
+// bgcolor() consumes ZERO drawing object budget (not counted against max_lines_count,
+// max_labels_count, or max_boxes_count). Safe to call unconditionally every bar.
+//
+// Overlap priority (Pitfall 5 / Open Question 2 from RESEARCH.md):
+//   09:30–10:30 ET is inside BOTH inLondonNY and inNYOpen.
+//   NY Open Drive takes visual precedence — London-NY only renders where NOT overlapping.
+// Midday Chop is amber at 68 transparency (more opaque than other sessions at 88–90)
+//   to make it visually prominent as a "no new entry" warning zone (CONTEXT.md locked decision).
+
+bgcolor(inNYOpen                      ? color.new(color.teal,   88) : na, title="NY Open Drive")
+bgcolor(inLondonNY and not inNYOpen   ? color.new(color.blue,   88) : na, title="London-NY Overlap")
+bgcolor(inMiddayChop                  ? color.new(color.orange, 68) : na, title="Midday Chop (No Entry)")
+bgcolor(inNYAfternoon                 ? color.new(color.purple, 90) : na, title="NY Afternoon")
+bgcolor(inPowerHour                   ? color.new(color.yellow, 85) : na, title="Power Hour")
+
+// ── SESSION LABELS (one-shot, current day only) ────────────────────────────────
+// One label per session per day — gated on isSessionStart (first bar of each session).
+// var label persists the last label ID so it can be deleted on day rollover (isNewTradingDay).
+// Labels pushed into shared labelPool with FIFO cleanup at MAX_LEVEL_LABELS boundary.
+// style=label.style_label_down places the label above the candle pointing downward.
+// Current-day-only: delete and reset var on isNewTradingDay so no historical session labels
+//   accumulate from prior trading days (CONTEXT.md locked decision).
+
+var label londonNYLabel    = na
+var label nyOpenLabel      = na
+var label middayChopLabel  = na
+var label nyAfternoonLabel = na
+var label powerHourLabel   = na
+
+// Day rollover: clear all session labels so today gets fresh ones
+if isNewTradingDay
+    label.delete(londonNYLabel)
+    label.delete(nyOpenLabel)
+    label.delete(middayChopLabel)
+    label.delete(nyAfternoonLabel)
+    label.delete(powerHourLabel)
+    londonNYLabel    := na
+    nyOpenLabel      := na
+    middayChopLabel  := na
+    nyAfternoonLabel := na
+    powerHourLabel   := na
+
+// London-NY Overlap label — fires at 08:00 ET (first bar of session)
+if isLondonNYStart
+    label.delete(londonNYLabel)
+    londonNYLabel := label.new(
+        x=bar_index, y=high,
+        text="London-NY",
+        xloc=xloc.bar_index,
+        style=label.style_label_down,
+        color=color.new(color.blue, 80),
+        textcolor=color.white,
+        size=size.small
+    )
+    array.push(labelPool, londonNYLabel)
+    if array.size(labelPool) > MAX_LEVEL_LABELS
+        label.delete(array.shift(labelPool))
+
+// NY Open Drive label — fires at 09:30 ET
+if isNYOpenStart
+    label.delete(nyOpenLabel)
+    nyOpenLabel := label.new(
+        x=bar_index, y=high,
+        text="NY Open",
+        xloc=xloc.bar_index,
+        style=label.style_label_down,
+        color=color.new(color.teal, 80),
+        textcolor=color.white,
+        size=size.small
+    )
+    array.push(labelPool, nyOpenLabel)
+    if array.size(labelPool) > MAX_LEVEL_LABELS
+        label.delete(array.shift(labelPool))
+
+// Midday Chop label — fires at 11:00 ET
+if isMiddayChopStart
+    label.delete(middayChopLabel)
+    middayChopLabel := label.new(
+        x=bar_index, y=high,
+        text="Midday",
+        xloc=xloc.bar_index,
+        style=label.style_label_down,
+        color=color.new(color.orange, 68),
+        textcolor=color.white,
+        size=size.small
+    )
+    array.push(labelPool, middayChopLabel)
+    if array.size(labelPool) > MAX_LEVEL_LABELS
+        label.delete(array.shift(labelPool))
+
+// NY Afternoon label — fires at 13:30 ET
+if isNYAfternoonStart
+    label.delete(nyAfternoonLabel)
+    nyAfternoonLabel := label.new(
+        x=bar_index, y=high,
+        text="NY PM",
+        xloc=xloc.bar_index,
+        style=label.style_label_down,
+        color=color.new(color.purple, 80),
+        textcolor=color.white,
+        size=size.small
+    )
+    array.push(labelPool, nyAfternoonLabel)
+    if array.size(labelPool) > MAX_LEVEL_LABELS
+        label.delete(array.shift(labelPool))
+
+// Power Hour label — fires at 15:00 ET
+if isPowerHourStart
+    label.delete(powerHourLabel)
+    powerHourLabel := label.new(
+        x=bar_index, y=high,
+        text="Power Hour",
+        xloc=xloc.bar_index,
+        style=label.style_label_down,
+        color=color.new(color.yellow, 75),
+        textcolor=color.black,
+        size=size.small
+    )
+    array.push(labelPool, powerHourLabel)
+    if array.size(labelPool) > MAX_LEVEL_LABELS
+        label.delete(array.shift(labelPool))
