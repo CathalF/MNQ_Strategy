@@ -9,9 +9,9 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Foundation
 
-- [ ] **FNDN-01**: Indicator declares max drawing limits (boxes, lines, labels) in `indicator()` call
-- [ ] **FNDN-02**: Drawing objects are managed via array pools with FIFO cleanup to prevent hitting TradingView limits
-- [ ] **FNDN-03**: All pattern detection uses `barstate.isconfirmed` gating to prevent repainting
+- [x] **FNDN-01**: Indicator declares max drawing limits (boxes, lines, labels) in `indicator()` call
+- [x] **FNDN-02**: Drawing objects are managed via array pools with FIFO cleanup to prevent hitting TradingView limits
+- [x] **FNDN-03**: All pattern detection uses `barstate.isconfirmed` gating to prevent repainting
 - [ ] **FNDN-04**: User can toggle each major component on/off via input settings
 - [ ] **FNDN-05**: Consistent directional color-coding throughout (bullish=green, bearish=red)
 
@@ -20,7 +20,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **LVLS-01**: User can see Previous Day High (PDH) and Previous Day Low (PDL) as labeled horizontal lines
 - [ ] **LVLS-02**: User can see Overnight High (ONH) and Overnight Low (ONL) as labeled horizontal lines
 - [ ] **LVLS-03**: User can see VWAP as an overlay line
-- [ ] **LVLS-04**: Session boundaries computed using explicit ET timezone (`"America/New_York"`) to handle DST correctly
+- [x] **LVLS-04**: Session boundaries computed using explicit ET timezone (`"America/New_York"`) to handle DST correctly
 - [ ] **LVLS-05**: Key levels update automatically at session transitions
 
 ### Session Management
@@ -82,9 +82,9 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Multi-Timeframe
 
-- [ ] **MTF-01**: Indicator works on any chart timeframe, not locked to 5M
-- [ ] **MTF-02**: All `request.security()` calls use `lookahead=barmerge.lookahead_off` to prevent repainting
-- [ ] **MTF-03**: `request.security()` calls consolidated via tuple returns to stay within call budget (~40 calls)
+- [x] **MTF-01**: Indicator works on any chart timeframe, not locked to 5M
+- [x] **MTF-02**: All `request.security()` calls use `lookahead=barmerge.lookahead_off` to prevent repainting
+- [x] **MTF-03**: `request.security()` calls consolidated via tuple returns to stay within call budget (~40 calls)
 
 ## v2 Requirements
 
@@ -130,15 +130,15 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FNDN-01 | Phase 1 | Pending |
-| FNDN-02 | Phase 1 | Pending |
-| FNDN-03 | Phase 1 | Pending |
+| FNDN-01 | Phase 1 | Complete (01-01) |
+| FNDN-02 | Phase 1 | Complete (01-01) |
+| FNDN-03 | Phase 1 | Complete (01-01) |
 | FNDN-04 | Phase 6 | Pending |
 | FNDN-05 | Phase 6 | Pending |
 | LVLS-01 | Phase 1 | Pending |
 | LVLS-02 | Phase 1 | Pending |
 | LVLS-03 | Phase 1 | Pending |
-| LVLS-04 | Phase 1 | Pending |
+| LVLS-04 | Phase 1 | Complete (01-01) |
 | LVLS-05 | Phase 1 | Pending |
 | SESS-01 | Phase 1 | Pending |
 | SESS-02 | Phase 1 | Pending |
@@ -173,9 +173,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SSRP-02 | Phase 5 | Pending |
 | SSRP-03 | Phase 5 | Pending |
 | SSRP-04 | Phase 5 | Pending |
-| MTF-01 | Phase 1 | Pending |
-| MTF-02 | Phase 1 | Pending |
-| MTF-03 | Phase 1 | Pending |
+| MTF-01 | Phase 1 | Complete (01-01) |
+| MTF-02 | Phase 1 | Complete (01-01) |
+| MTF-03 | Phase 1 | Complete (01-01) |
 
 **Coverage:**
 - v1 requirements: 46 total
@@ -184,4 +184,4 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 ---
 *Requirements defined: 2026-03-15*
-*Last updated: 2026-03-15 after roadmap creation*
+*Last updated: 2026-03-15 after 01-01 completion (FNDN-01/02/03, LVLS-04, MTF-01/02/03 marked complete)*
