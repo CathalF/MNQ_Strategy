@@ -70,3 +70,181 @@ bool isPowerHourStart   = inPowerHour   and not inPowerHour[1]
 
 // FNDN-03: All drawing operations and level updates gate on barstate.isconfirmed
 // DO NOT draw or update var state on partially-formed live bars
+
+// ── REFERENCE LEVELS ──────────────────────────────────────────────────────────
+// PDH/PDL — Previous Day High/Low (LVLS-01, LVLS-05)
+// Incremental var tracking — DO NOT use ta.highest(high, 390) (timeout risk on 1M).
+// Two days on-chart simultaneously: prevDay* = yesterday's locked levels (the "PDH/PDL"
+// reference lines), currDay* = today's developing high/low (becomes tomorrow's PDH/PDL).
+
+var float prevDayHigh = na   // yesterday's locked high — the PDH reference line
+var float prevDayLow  = na   // yesterday's locked low  — the PDL reference line
+var float currDayHigh = na   // today's developing high (will become tomorrow's PDH)
+var float currDayLow  = na   // today's developing low
+
+if isNewTradingDay and barstate.isconfirmed
+    prevDayHigh := currDayHigh
+    prevDayLow  := currDayLow
+    currDayHigh := high
+    currDayLow  := low
+else if barstate.isconfirmed
+    currDayHigh := na(currDayHigh) ? high : math.max(currDayHigh, high)
+    currDayLow  := na(currDayLow)  ? low  : math.min(currDayLow, low)
+
+// PDH/PDL lines — ONE var line per level; recreate on day rollover only.
+// line.set_y1/y2 updates Y without recreating on every bar (avoids 500-line exhaustion).
+var line pdhLine     = na   // today's PDH (yesterday's high) — green dashed
+var line pdlLine     = na   // today's PDL (yesterday's low)  — red dashed
+var line prevPdhLine = na   // prev-day PDH at reduced opacity
+var line prevPdlLine = na   // prev-day PDL at reduced opacity
+
+if barstate.isconfirmed and isNewTradingDay
+    // Recreate primary PDH/PDL lines for the new day
+    if not na(prevDayHigh)
+        line.delete(pdhLine)
+        pdhLine := line.new(
+            x1=bar_index, y1=prevDayHigh, x2=bar_index + 1, y2=prevDayHigh,
+            extend=extend.right, style=line.style_dashed,
+            color=color.green, width=1
+        )
+        array.push(linePool, pdhLine)
+        if array.size(linePool) > MAX_LEVEL_LINES
+            line.delete(array.shift(linePool))
+
+    if not na(prevDayLow)
+        line.delete(pdlLine)
+        pdlLine := line.new(
+            x1=bar_index, y1=prevDayLow, x2=bar_index + 1, y2=prevDayLow,
+            extend=extend.right, style=line.style_dashed,
+            color=color.red, width=1
+        )
+        array.push(linePool, pdlLine)
+        if array.size(linePool) > MAX_LEVEL_LINES
+            line.delete(array.shift(linePool))
+
+// PDH/PDL floating labels — recreated each bar at barstate.islast to stay at right edge
+var label pdhLabel     = na
+var label pdlLabel     = na
+var label prevPdhLabel = na
+var label prevPdlLabel = na
+
+if barstate.islast
+    label.delete(pdhLabel)
+    label.delete(pdlLabel)
+    label.delete(prevPdhLabel)
+    label.delete(prevPdlLabel)
+
+    if not na(prevDayHigh)
+        pdhLabel := label.new(
+            x=bar_index + 5, y=prevDayHigh,
+            text="PDH: " + str.tostring(prevDayHigh, format.mintick),
+            xloc=xloc.bar_index,
+            style=label.style_label_left,
+            color=color.new(color.green, 85),
+            textcolor=color.green,
+            size=size.small
+        )
+        array.push(labelPool, pdhLabel)
+        if array.size(labelPool) > MAX_LEVEL_LABELS
+            label.delete(array.shift(labelPool))
+
+    if not na(prevDayLow)
+        pdlLabel := label.new(
+            x=bar_index + 5, y=prevDayLow,
+            text="PDL: " + str.tostring(prevDayLow, format.mintick),
+            xloc=xloc.bar_index,
+            style=label.style_label_left,
+            color=color.new(color.red, 85),
+            textcolor=color.red,
+            size=size.small
+        )
+        array.push(labelPool, pdlLabel)
+        if array.size(labelPool) > MAX_LEVEL_LABELS
+            label.delete(array.shift(labelPool))
+
+// ONH/ONL — Overnight High/Low (LVLS-02)
+// Overnight session: 6pm–9:30am ET (time() handles the midnight cross automatically).
+// onLocked freezes values at RTH open — they persist all day but stop updating.
+// isNewTradingDay resets the lock so the new overnight session can begin accumulating.
+bool inOvernightSession = not na(time("", "1800-0930", "America/New_York"))
+
+var float onHigh   = na
+var float onLow    = na
+var bool  onLocked = false
+
+if isNewTradingDay and barstate.isconfirmed
+    onHigh   := na
+    onLow    := na
+    onLocked := false
+
+if inOvernightSession and not onLocked and barstate.isconfirmed
+    onHigh := na(onHigh) ? high : math.max(onHigh, high)
+    onLow  := na(onLow)  ? low  : math.min(onLow, low)
+
+if isRthOpen and barstate.isconfirmed
+    onLocked := true
+
+// ONH/ONL lines — dashed green/red (same style as PDH/PDL); pushed into shared linePool
+var line onhLine = na
+var line onlLine = na
+
+if isRthOpen and barstate.isconfirmed
+    // Freeze moment: draw/redraw ONH/ONL lines once at RTH open
+    if not na(onHigh)
+        line.delete(onhLine)
+        onhLine := line.new(
+            x1=bar_index, y1=onHigh, x2=bar_index + 1, y2=onHigh,
+            extend=extend.right, style=line.style_dashed,
+            color=color.green, width=1
+        )
+        array.push(linePool, onhLine)
+        if array.size(linePool) > MAX_LEVEL_LINES
+            line.delete(array.shift(linePool))
+
+    if not na(onLow)
+        line.delete(onlLine)
+        onlLine := line.new(
+            x1=bar_index, y1=onLow, x2=bar_index + 1, y2=onLow,
+            extend=extend.right, style=line.style_dashed,
+            color=color.red, width=1
+        )
+        array.push(linePool, onlLine)
+        if array.size(linePool) > MAX_LEVEL_LINES
+            line.delete(array.shift(linePool))
+
+// ONH/ONL floating labels — recreated at barstate.islast to stay at right edge
+var label onhLabel = na
+var label onlLabel = na
+
+if barstate.islast
+    label.delete(onhLabel)
+    label.delete(onlLabel)
+
+    if not na(onHigh)
+        onhLabel := label.new(
+            x=bar_index + 5, y=onHigh,
+            text="ONH: " + str.tostring(onHigh, format.mintick),
+            xloc=xloc.bar_index,
+            style=label.style_label_left,
+            color=color.new(color.green, 85),
+            textcolor=color.green,
+            size=size.small
+        )
+        array.push(labelPool, onhLabel)
+        if array.size(labelPool) > MAX_LEVEL_LABELS
+            label.delete(array.shift(labelPool))
+
+    if not na(onLow)
+        onlLabel := label.new(
+            x=bar_index + 5, y=onLow,
+            text="ONL: " + str.tostring(onLow, format.mintick),
+            xloc=xloc.bar_index,
+            style=label.style_label_left,
+            color=color.new(color.red, 85),
+            textcolor=color.red,
+            size=size.small
+        )
+        array.push(labelPool, onlLabel)
+        if array.size(labelPool) > MAX_LEVEL_LABELS
+            label.delete(array.shift(labelPool))
+
