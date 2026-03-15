@@ -54,6 +54,8 @@ bool isRthOpen = not na(time("1", "0930-0931", "America/New_York"))
 // ── SESSION DETECTION ─────────────────────────────────────────────────────────
 // All time() calls use "America/New_York" IANA timezone (LVLS-04).
 // IANA identifiers handle DST automatically — never use bare UTC offsets (e.g., "UTC-5").
+bool inAsia        = not na(time("", "1900-0300", "America/New_York"))  // 7pm–3am ET (Tokyo prime)
+bool inLondon      = not na(time("", "0300-0800", "America/New_York"))  // 3am–8am ET (pure London)
 bool inLondonNY    = not na(time("", "0800-1030", "America/New_York"))
 bool inNYOpen      = not na(time("", "0930-1100", "America/New_York"))
 bool inMiddayChop  = not na(time("", "1100-1330", "America/New_York"))
@@ -62,6 +64,8 @@ bool inPowerHour   = not na(time("", "1500-1600", "America/New_York"))
 
 // First-bar-of-session helpers — gate session labels on these to prevent label pile-up.
 // (Pitfall 6 in RESEARCH.md: creating labels every bar inside a session = hundreds of overlaps.)
+bool isAsiaStart        = inAsia        and not inAsia[1]
+bool isLondonStart      = inLondon      and not inLondon[1]
 bool isLondonNYStart    = inLondonNY    and not inLondonNY[1]
 bool isNYOpenStart      = inNYOpen      and not inNYOpen[1]
 bool isMiddayChopStart  = inMiddayChop  and not inMiddayChop[1]
@@ -93,13 +97,13 @@ else if barstate.isconfirmed
 
 // PDH/PDL lines — ONE var line per level; recreate on day rollover only.
 // line.set_y1/y2 updates Y without recreating on every bar (avoids 500-line exhaustion).
-var line pdhLine     = na   // today's PDH (yesterday's high) — green dashed
-var line pdlLine     = na   // today's PDL (yesterday's low)  — red dashed
-var line prevPdhLine = na   // prev-day PDH at reduced opacity
-var line prevPdlLine = na   // prev-day PDL at reduced opacity
+var line pdhLine     = na   // locked PDH (yesterday's high) — green dashed
+var line pdlLine     = na   // locked PDL (yesterday's low)  — red dashed
+var line prevPdhLine = na   // developing CDH (today's growing high) — dotted, lighter
+var line prevPdlLine = na   // developing CDL (today's growing low)  — dotted, lighter
 
 if barstate.isconfirmed and isNewTradingDay
-    // Recreate primary PDH/PDL lines for the new day
+    // Recreate locked PDH/PDL lines for the new day
     if not na(prevDayHigh)
         line.delete(pdhLine)
         pdhLine := line.new(
@@ -122,17 +126,71 @@ if barstate.isconfirmed and isNewTradingDay
         if array.size(linePool) > MAX_LEVEL_LINES
             line.delete(array.shift(linePool))
 
-// PDH/PDL floating labels — recreated each bar at barstate.islast to stay at right edge
+    // Reset developing lines at day rollover so they start fresh
+    line.delete(prevPdhLine)
+    line.delete(prevPdlLine)
+    prevPdhLine := na
+    prevPdlLine := na
+
+// Developing day high/low — dotted lighter lines updated every confirmed bar.
+// These sit alongside the locked PDH/PDL so both are visible simultaneously.
+if barstate.isconfirmed and not na(currDayHigh)
+    if na(prevPdhLine)
+        prevPdhLine := line.new(
+            x1=bar_index, y1=currDayHigh, x2=bar_index + 1, y2=currDayHigh,
+            extend=extend.right, style=line.style_dotted,
+            color=color.new(color.green, 55), width=1
+        )
+    else
+        line.set_y1(prevPdhLine, currDayHigh)
+        line.set_y2(prevPdhLine, currDayHigh)
+
+if barstate.isconfirmed and not na(currDayLow)
+    if na(prevPdlLine)
+        prevPdlLine := line.new(
+            x1=bar_index, y1=currDayLow, x2=bar_index + 1, y2=currDayLow,
+            extend=extend.right, style=line.style_dotted,
+            color=color.new(color.red, 55), width=1
+        )
+    else
+        line.set_y1(prevPdlLine, currDayLow)
+        line.set_y2(prevPdlLine, currDayLow)
+
+// Level floating labels — recreated each bar at barstate.islast to stay at right edge
+// pdhLabel/pdlLabel = locked yesterday levels; prevPdhLabel/prevPdlLabel = developing today
 var label pdhLabel     = na
 var label pdlLabel     = na
-var label prevPdhLabel = na
-var label prevPdlLabel = na
+var label prevPdhLabel = na   // CDH label (today's developing high)
+var label prevPdlLabel = na   // CDL label (today's developing low)
 
 if barstate.islast
     label.delete(pdhLabel)
     label.delete(pdlLabel)
     label.delete(prevPdhLabel)
     label.delete(prevPdlLabel)
+
+    // Developing CDH/CDL labels (today's growing range)
+    if not na(currDayHigh)
+        prevPdhLabel := label.new(
+            x=bar_index + 5, y=currDayHigh,
+            text="CDH: " + str.tostring(currDayHigh, format.mintick),
+            xloc=xloc.bar_index,
+            style=label.style_label_left,
+            color=color.new(color.green, 75),
+            textcolor=color.new(color.green, 30),
+            size=size.small
+        )
+
+    if not na(currDayLow)
+        prevPdlLabel := label.new(
+            x=bar_index + 5, y=currDayLow,
+            text="CDL: " + str.tostring(currDayLow, format.mintick),
+            xloc=xloc.bar_index,
+            style=label.style_label_left,
+            color=color.new(color.red, 75),
+            textcolor=color.new(color.red, 30),
+            size=size.small
+        )
 
     if not na(prevDayHigh)
         pdhLabel := label.new(
@@ -267,6 +325,8 @@ plot(vwapValue, color=color.purple, linewidth=2, title="VWAP (RTH)")
 // Midday Chop is amber at 68 transparency (more opaque than other sessions at 88–90)
 //   to make it visually prominent as a "no new entry" warning zone (CONTEXT.md locked decision).
 
+bgcolor(inAsia                         ? color.new(color.silver, 92) : na, title="Asia Session")
+bgcolor(inLondon                      ? color.new(color.blue,   85) : na, title="London Session")
 bgcolor(inNYOpen                      ? color.new(color.teal,   88) : na, title="NY Open Drive")
 bgcolor(inLondonNY and not inNYOpen   ? color.new(color.blue,   88) : na, title="London-NY Overlap")
 bgcolor(inMiddayChop                  ? color.new(color.orange, 68) : na, title="Midday Chop (No Entry)")
@@ -281,13 +341,16 @@ bgcolor(inPowerHour                   ? color.new(color.yellow, 85) : na, title=
 // Current-day-only: delete and reset var on isNewTradingDay so no historical session labels
 //   accumulate from prior trading days (CONTEXT.md locked decision).
 
+var asiaLabels   = array.new<label>(0)   // FIFO — keeps last 5 Asia session labels
+var londonLabels = array.new<label>(0)   // FIFO — keeps last 5 London session labels
 var label londonNYLabel    = na
 var label nyOpenLabel      = na
 var label middayChopLabel  = na
 var label nyAfternoonLabel = na
 var label powerHourLabel   = na
 
-// Day rollover: clear all session labels so today gets fresh ones
+// Day rollover: clear today's intraday session labels so today gets fresh ones
+// (Asia/London use FIFO arrays — no rollover deletion needed)
 if isNewTradingDay
     label.delete(londonNYLabel)
     label.delete(nyOpenLabel)
@@ -299,6 +362,34 @@ if isNewTradingDay
     middayChopLabel  := na
     nyAfternoonLabel := na
     powerHourLabel   := na
+
+// Asia label — fires at 19:00 ET; keeps last 5 across days via FIFO array
+if isAsiaStart
+    if array.size(asiaLabels) >= 5
+        label.delete(array.shift(asiaLabels))
+    array.push(asiaLabels, label.new(
+        x=bar_index, y=high,
+        text="Asia",
+        xloc=xloc.bar_index,
+        style=label.style_label_down,
+        color=color.new(color.silver, 80),
+        textcolor=color.gray,
+        size=size.small
+    ))
+
+// London label — fires at 03:00 ET; keeps last 5 across days via FIFO array
+if isLondonStart
+    if array.size(londonLabels) >= 5
+        label.delete(array.shift(londonLabels))
+    array.push(londonLabels, label.new(
+        x=bar_index, y=high,
+        text="London",
+        xloc=xloc.bar_index,
+        style=label.style_label_down,
+        color=color.new(color.blue, 75),
+        textcolor=color.white,
+        size=size.small
+    ))
 
 // London-NY Overlap label — fires at 08:00 ET (first bar of session)
 if isLondonNYStart
