@@ -17,11 +17,11 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Key Levels
 
-- [ ] **LVLS-01**: User can see Previous Day High (PDH) and Previous Day Low (PDL) as labeled horizontal lines
-- [ ] **LVLS-02**: User can see Overnight High (ONH) and Overnight Low (ONL) as labeled horizontal lines
-- [ ] **LVLS-03**: User can see VWAP as an overlay line
+- [x] **LVLS-01**: User can see Previous Day High (PDH) and Previous Day Low (PDL) as labeled horizontal lines
+- [x] **LVLS-02**: User can see Overnight High (ONH) and Overnight Low (ONL) as labeled horizontal lines
+- [x] **LVLS-03**: User can see VWAP as an overlay line
 - [x] **LVLS-04**: Session boundaries computed using explicit ET timezone (`"America/New_York"`) to handle DST correctly
-- [ ] **LVLS-05**: Key levels update automatically at session transitions
+- [x] **LVLS-05**: Key levels update automatically at session transitions
 
 ### Session Management
 
@@ -135,11 +135,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FNDN-03 | Phase 1 | Complete (01-01) |
 | FNDN-04 | Phase 6 | Pending |
 | FNDN-05 | Phase 6 | Pending |
-| LVLS-01 | Phase 1 | Pending |
-| LVLS-02 | Phase 1 | Pending |
-| LVLS-03 | Phase 1 | Pending |
+| LVLS-01 | Phase 1 | Complete |
+| LVLS-02 | Phase 1 | Complete |
+| LVLS-03 | Phase 1 | Complete |
 | LVLS-04 | Phase 1 | Complete (01-01) |
-| LVLS-05 | Phase 1 | Pending |
+| LVLS-05 | Phase 1 | Complete |
 | SESS-01 | Phase 1 | Pending |
 | SESS-02 | Phase 1 | Pending |
 | SESS-03 | Phase 1 | Pending |

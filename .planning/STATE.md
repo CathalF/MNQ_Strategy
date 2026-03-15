@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: in_progress
-stopped_at: Completed 01-foundation/01-01-PLAN.md
-last_updated: "2026-03-15T19:49:04Z"
+status: executing
+stopped_at: Completed 01-foundation/01-02-PLAN.md
+last_updated: "2026-03-15T19:55:38.645Z"
 last_activity: 2026-03-15 — Completed 01-01 indicator scaffold (NQ_SSR_Indicator.pine)
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 1
-  completed_plans: 1
+  total_plans: 3
+  completed_plans: 2
   percent: 5
 ---
 
@@ -50,6 +50,7 @@ Progress: [█░░░░░░░░░] 5%
 - Trend: Baseline established
 
 *Updated after each plan completion*
+| Phase 01-foundation P02 | 5 | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -66,6 +67,9 @@ Recent decisions affecting current work:
 - 01-01: time_tradingday used for day rollover — dayofmonth rejected due to overnight NQ futures misfire risk
 - 01-01: America/New_York IANA timezone on all time() calls — fixed UTC offsets rejected as DST-unsafe
 - 01-01: VWAP anchor decision resolved — RTH 9:30am ET (not Globex 6pm), use ta.vwap(hlc3, isRthOpen)
+- [Phase 01-02]: ONE var line per level, recreated on day rollover only — prevents 500-line exhaustion within a session
+- [Phase 01-02]: ONH/ONL lines drawn at isRthOpen freeze moment not on every bar; onLocked flag freezes overnight accumulation at 9:30am ET
+- [Phase 01-02]: VWAP uses plot() not line.new() — continuous overlay, no drawing budget consumption; Phase 2 neutral band deferred
 
 ### Pending Todos
 
@@ -79,6 +83,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-15T19:49:04Z
-Stopped at: Completed 01-foundation/01-01-PLAN.md
-Resume file: .planning/phases/01-foundation/01-02-PLAN.md (next plan in phase)
+Last session: 2026-03-15T19:55:38.643Z
+Stopped at: Completed 01-foundation/01-02-PLAN.md
+Resume file: None
