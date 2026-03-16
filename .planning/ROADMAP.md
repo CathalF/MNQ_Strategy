@@ -114,6 +114,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Foundation | 3/3 | Complete   | 2026-03-15 |
 | 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
 | 3. Sweep and BOS Detection | 2/2 | Complete   | 2026-03-16 |
-| 4. Zone Detection | 0/2 | Not started | - |
+| 4. Zone Detection | 1/2 | In Progress|  |
 | 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |
 | 6. Polish and Toggles | 0/TBD | Not started | - |
