@@ -33,8 +33,8 @@ var int DRAWING_LOOKBACK = 100  // configurable cleanup depth; tuned in Phase 4
 [htf4h_high, htf4h_low, htf4h_close, htf4h_ph, htf4h_pl] = request.security(
     syminfo.tickerid, "240",
     [high, low, close,
-     ta.pivothigh(high, 2, 2),
-     ta.pivotlow(low, 2, 2)],
+    ta.pivothigh(high, 2, 2),
+    ta.pivotlow(low, 2, 2)],
     lookahead = barmerge.lookahead_off
 )
 
@@ -44,10 +44,30 @@ var int DRAWING_LOOKBACK = 100  // configurable cleanup depth; tuned in Phase 4
 [htf1h_high, htf1h_low, htf1h_close, htf1h_atr, htf1h_atrAvg, htf1h_ph, htf1h_pl] = request.security(
     syminfo.tickerid, "60",
     [high, low, close,
-     ta.atr(14),
-     ta.sma(ta.atr(14), 480),
-     ta.pivothigh(high, 2, 2),
-     ta.pivotlow(low, 2, 2)],
+    ta.atr(14),
+    ta.sma(ta.atr(14), 480),
+    ta.pivothigh(high, 2, 2),
+    ta.pivotlow(low, 2, 2)],
+    lookahead = barmerge.lookahead_off
+)
+
+// Phase 3: 5M pivot data for BOS swing point targets (BOS-01, SWEP-01)
+// ta.pivothigh(high, 3, 3) fires 3 bars after the actual swing — 15-min lag on 5M; acceptable for structural BOS targets.
+// PIVOT_BARS = 3 is a named constant; tune after visual validation if swings are too frequent/infrequent.
+// DO NOT gate with barstate.isconfirmed inside security() — handle gating in main script body.
+var int PIVOT_BARS = 3   // tunable pivot sensitivity (leftbars = rightbars)
+
+[p5m_ph, p5m_pl] = request.security(
+    syminfo.tickerid, "5",
+    [ta.pivothigh(high, PIVOT_BARS, PIVOT_BARS), ta.pivotlow(low, PIVOT_BARS, PIVOT_BARS)],
+    lookahead = barmerge.lookahead_off
+)
+
+// Phase 3: 15M pivot data for 15M swing point sweep targets (SWEP-01)
+// Same PIVOT_BARS constant — consistent sensitivity across timeframes.
+[p15m_ph, p15m_pl] = request.security(
+    syminfo.tickerid, "15",
+    [ta.pivothigh(high, PIVOT_BARS, PIVOT_BARS), ta.pivotlow(low, PIVOT_BARS, PIVOT_BARS)],
     lookahead = barmerge.lookahead_off
 )
 
@@ -84,6 +104,40 @@ bool isPowerHourStart   = inPowerHour   and not inPowerHour[1]
 
 // FNDN-03: All drawing operations and level updates gate on barstate.isconfirmed
 // DO NOT draw or update var state on partially-formed live bars
+
+// ── SESSION HIGH/LOW TRACKING ──────────────────────────────────────────────────
+// Running max/min of the current active session — same CDH/CDL pattern as prevDayHigh/Low.
+// CRITICAL: use sessionHigh[1] / sessionLow[1] as sweep targets (prior bar's committed value).
+//   Checking against sessionHigh[0] on the same bar the new high forms = false sweep read.
+// Reset at every session boundary start so levels reflect the developing session, not carry-over.
+var float sessionHigh = na
+var float sessionLow  = na
+
+if barstate.isconfirmed
+    if isAsiaStart or isLondonStart or isLondonNYStart or isNYOpenStart or isNYAfternoonStart or isPowerHourStart
+        sessionHigh := high
+        sessionLow  := low
+    else
+        sessionHigh := na(sessionHigh) ? high : math.max(sessionHigh, high)
+        sessionLow  := na(sessionLow)  ? low  : math.min(sessionLow, low)
+
+// ── 5M / 15M SWING POINT STATE ────────────────────────────────────────────────
+// Updated on each confirmed bar when security returns a non-na pivot value.
+// These hold the MOST RECENTLY CONFIRMED swing point — used as BOS targets (Plan 02).
+var float bos5mSwingHigh  = na
+var float bos5mSwingLow   = na
+var float bos15mSwingHigh = na
+var float bos15mSwingLow  = na
+
+if barstate.isconfirmed
+    if not na(p5m_ph)
+        bos5mSwingHigh := p5m_ph
+    if not na(p5m_pl)
+        bos5mSwingLow  := p5m_pl
+    if not na(p15m_ph)
+        bos15mSwingHigh := p15m_ph
+    if not na(p15m_pl)
+        bos15mSwingLow  := p15m_pl
 
 // ── REFERENCE LEVELS ──────────────────────────────────────────────────────────
 // PDH/PDL — Previous Day High/Low (LVLS-01, LVLS-05)
@@ -558,9 +612,7 @@ var string overallBias = "MIXED"
 var bool   conflictFlag = false
 
 if barstate.isconfirmed
-    overallBias  := (bias4h == "BULLISH" and bos1h == "BULLISH" and vwapBias == "BULLISH") ? "BULLISH"
-                 : (bias4h == "BEARISH" and bos1h == "BEARISH" and vwapBias == "BEARISH") ? "BEARISH"
-                 : "MIXED"
+    overallBias  := (bias4h == "BULLISH" and bos1h == "BULLISH" and vwapBias == "BULLISH") ? "BULLISH" : (bias4h == "BEARISH" and bos1h == "BEARISH" and vwapBias == "BEARISH") ? "BEARISH" : "MIXED"
     conflictFlag := bias4h != "NEUTRAL" and bos1h != "NEUTRAL" and bias4h != bos1h
 
 // Table declaration — var ensures it is created once, not every bar
@@ -581,25 +633,11 @@ if barstate.islast
     color bgAmber = color.new(color.orange, 68)   // matches Midday Chop (CONTEXT.md locked)
     color bgBlue  = color.new(color.blue,   30)   // LOW volatility
 
-    color overallColor = overallBias == "BULLISH" ? bgBull
-                       : overallBias == "BEARISH" ? bgBear
-                       : bgNeut
-
-    color bias4hColor  = bias4h == "BULLISH" ? bgBull
-                       : bias4h == "BEARISH" ? bgBear
-                       : bgNeut
-
-    color bos1hColor   = bos1h == "BULLISH" ? bgBull
-                       : bos1h == "BEARISH" ? bgBear
-                       : bgNeut
-
-    color vwapColor    = vwapBias == "BULLISH" ? bgBull
-                       : vwapBias == "BEARISH" ? bgBear
-                       : bgNeut
-
-    color voltColor    = voltRegime == "HIGH"  ? bgBear
-                       : voltRegime == "LOW"   ? bgBlue
-                       : bgNeut
+    color overallColor = overallBias == "BULLISH" ? bgBull : overallBias == "BEARISH" ? bgBear : bgNeut
+    color bias4hColor  = bias4h == "BULLISH" ? bgBull : bias4h == "BEARISH" ? bgBear : bgNeut
+    color bos1hColor   = bos1h == "BULLISH" ? bgBull : bos1h == "BEARISH" ? bgBear : bgNeut
+    color vwapColor    = vwapBias == "BULLISH" ? bgBull : vwapBias == "BEARISH" ? bgBear : bgNeut
+    color voltColor    = voltRegime == "HIGH" ? bgBear : voltRegime == "LOW" ? bgBlue : bgNeut
 
     // Row 0: Header
     table.cell(biasTable, 0, 0, "SSR BIAS",
