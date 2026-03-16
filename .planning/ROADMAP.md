@@ -77,7 +77,11 @@ Plans:
   2. Order Block zones appear as highlighted boxes with a midpoint entry reference line, marking the last opposing-color candle before the BOS
   3. If no FVG or OB exists in the sweep-to-BOS range, the setup is marked invalidated — no zone box is drawn and the SSR state machine resets
   4. Zone boxes do not appear or disappear when scrolling historical bars — they are stable and tied to confirmed candle data
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 04-01-PLAN.md — Phase 3 BOS block sweep context preservation + Phase 4 zone state var declarations
+- [ ] 04-02-PLAN.md — FVG scan + OB scan + zone box/midpoint drawings + invalidation + Phase 5 exposure vars + visual checkpoint
 
 ### Phase 5: Confluence and SSR Status Panel
 **Goal**: Each detected zone is scored for confluence (VWAP proximity, Fibonacci 50-79% range, HTF order block overlap) and the SSR status panel displays the live four-phase progression — marking a setup valid only when confluence count is at least 1.
@@ -110,6 +114,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Foundation | 3/3 | Complete   | 2026-03-15 |
 | 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
 | 3. Sweep and BOS Detection | 2/2 | Complete   | 2026-03-16 |
-| 4. Zone Detection | 0/TBD | Not started | - |
+| 4. Zone Detection | 0/2 | Not started | - |
 | 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |
 | 6. Polish and Toggles | 0/TBD | Not started | - |
