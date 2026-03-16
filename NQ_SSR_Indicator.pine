@@ -1108,6 +1108,10 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
 
         zoneActive := true
         // Keep zoneSearchFromBar / zoneSweepDirection set (Phase 5 may need direction context)
+
+    // Single-bar pulse: reset so zone scan does not re-run on subsequent bars.
+    // Phase 5 reads zoneActive/zoneType/etc. (persistent vars), not bosConfirmed.
+    bosConfirmed := false
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── HTF BIAS STATE ────────────────────────────────────────────────────────────
