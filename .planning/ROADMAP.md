@@ -62,7 +62,11 @@ Plans:
   2. BOS arrow and line draw on the chart only when a 5M candle CLOSES beyond the opposing swing point — wick-only moves do not trigger it
   3. An active sweep with no BOS within 30 minutes automatically clears the sweep marker and resets the SSR state to idle — no stale signals remain on the chart
   4. Sweep and BOS events visible on a replayed historical session match what the indicator showed in real-time (no retroactive changes)
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 03-01-PLAN.md — 5M/15M pivot security calls, session high/low tracker, sweep state machine and label drawing (SWEP-01 through SWEP-04)
+- [ ] 03-02-PLAN.md — BOS detection, 30-min wall-clock timeout, BOS line/label drawings, pool cap increases, Phase 3 visual checkpoint (BOS-01 through BOS-04)
 
 ### Phase 4: Zone Detection
 **Goal**: After a confirmed BOS, the indicator identifies and draws the FVG and/or Order Block re-entry zones within the sweep-to-BOS candle range, or invalidates the setup if neither zone type exists.
@@ -105,7 +109,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete   | 2026-03-15 |
 | 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
-| 3. Sweep and BOS Detection | 0/TBD | Not started | - |
+| 3. Sweep and BOS Detection | 0/2 | Not started | - |
 | 4. Zone Detection | 0/TBD | Not started | - |
 | 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |
 | 6. Polish and Toggles | 0/TBD | Not started | - |
