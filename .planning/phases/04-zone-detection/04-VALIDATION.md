@@ -41,7 +41,7 @@ created: 2026-03-16
 | 4-01-02 | 01 | 1 | ZONE-02 | Manual visual | Inspect box appearance; verify fill transparency, border color, dashed midpoint line, "FVG" text | N/A | ⬜ pending |
 | 4-02-01 | 02 | 1 | ZONE-03 | Manual visual | Identify last bearish candle in range; confirm OB box top/bottom match that candle's high/low | N/A | ⬜ pending |
 | 4-02-02 | 02 | 1 | ZONE-04 | Manual visual | Inspect OB box on chart; verify styling and "OB" label | N/A | ⬜ pending |
-| 4-03-01 | 03 | 2 | ZONE-05 | Manual visual | Find setup with no FVG/OB in range; confirm gray sweep label, no box drawn, state resets | N/A | ⬜ pending |
+| 4-02-02 | 02 | 2 | ZONE-05 | Manual visual | Find setup with no FVG/OB in range; confirm gray sweep label, no box drawn, state resets | N/A | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
