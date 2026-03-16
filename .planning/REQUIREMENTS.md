@@ -53,10 +53,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Break of Structure
 
-- [ ] **BOS-01**: After a confirmed sweep, indicator scans for price breaking the most recent opposing 5M swing point
-- [ ] **BOS-02**: BOS requires candle CLOSE beyond the swing point (not just wick)
-- [ ] **BOS-03**: BOS lines drawn on chart with directional arrows (bullish/bearish)
-- [ ] **BOS-04**: If 30+ minutes pass after sweep with no BOS, the setup is automatically invalidated
+- [x] **BOS-01**: After a confirmed sweep, indicator scans for price breaking the most recent opposing 5M swing point
+- [x] **BOS-02**: BOS requires candle CLOSE beyond the swing point (not just wick)
+- [x] **BOS-03**: BOS lines drawn on chart with directional arrows (bullish/bearish)
+- [x] **BOS-04**: If 30+ minutes pass after sweep with no BOS, the setup is automatically invalidated
 
 ### Zone Detection
 
@@ -156,10 +156,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SWEP-02 | Phase 3 | Complete |
 | SWEP-03 | Phase 3 | Complete |
 | SWEP-04 | Phase 3 | Complete |
-| BOS-01 | Phase 3 | Pending |
-| BOS-02 | Phase 3 | Pending |
-| BOS-03 | Phase 3 | Pending |
-| BOS-04 | Phase 3 | Pending |
+| BOS-01 | Phase 3 | Complete |
+| BOS-02 | Phase 3 | Complete |
+| BOS-03 | Phase 3 | Complete |
+| BOS-04 | Phase 3 | Complete |
 | ZONE-01 | Phase 4 | Pending |
 | ZONE-02 | Phase 4 | Pending |
 | ZONE-03 | Phase 4 | Pending |

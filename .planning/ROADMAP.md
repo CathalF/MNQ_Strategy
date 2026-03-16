@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation** - Indicator scaffold, drawing pools, session detection, key reference levels, and MTF infrastructure (completed 2026-03-15)
 - [x] **Phase 2: HTF Bias Engine** - 4H structure bias, 1H BOS direction, VWAP positioning, volatility regime, and bias dashboard panel (completed 2026-03-16)
-- [ ] **Phase 3: Sweep and BOS Detection** - Liquidity sweep detection with wick-reversal confirmation and 5M break of structure state machine
+- [x] **Phase 3: Sweep and BOS Detection** - Liquidity sweep detection with wick-reversal confirmation and 5M break of structure state machine (completed 2026-03-16)
 - [ ] **Phase 4: Zone Detection** - FVG and Order Block identification within confirmed sweep-to-BOS range
 - [ ] **Phase 5: Confluence and SSR Status Panel** - Confluence scoring against VWAP, Fib, and HTF OB, plus four-phase SSR status table
 - [ ] **Phase 6: Polish and Toggles** - Per-component input toggles, consistent color-coding, multi-timeframe validation, and DST boundary testing
@@ -109,7 +109,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete   | 2026-03-15 |
 | 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
-| 3. Sweep and BOS Detection | 1/2 | In progress | - |
+| 3. Sweep and BOS Detection | 2/2 | Complete   | 2026-03-16 |
 | 4. Zone Detection | 0/TBD | Not started | - |
 | 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |
 | 6. Polish and Toggles | 0/TBD | Not started | - |

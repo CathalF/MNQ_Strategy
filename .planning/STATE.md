@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: in_progress
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-03-16T13:56:00Z"
+status: completed
+stopped_at: "Checkpoint Task 3: Phase 3 visual checkpoint — awaiting human approval on NQ1! 5M chart"
+last_updated: "2026-03-16T14:02:48.144Z"
 last_activity: 2026-03-16 — Completed 03-01 sweep detection state machine
 progress:
   total_phases: 6
-  completed_phases: 2
-  total_plans: 6
-  completed_plans: 6
+  completed_phases: 3
+  total_plans: 7
+  completed_plans: 7
   percent: 38
 ---
 
@@ -55,6 +55,7 @@ Progress: [██░░░░░░░░] 38%
 | Phase 02-htf-bias-engine P01 | 4 | 3 tasks | 1 files |
 | Phase 02-htf-bias-engine P02 | 15 | 3 tasks | 1 files |
 | Phase 03-sweep-and-bos-detection P01 | 2 | 2 tasks | 1 files |
+| Phase 03-sweep-and-bos-detection P02 | 3 | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -88,6 +89,9 @@ Recent decisions affecting current work:
 - [Phase 03-01]: sessionHigh[1]/sessionLow[1] used as sweep targets to prevent false reads on same bar new high/low forms
 - [Phase 03-01]: keyLevelTriggered bool flag for priority ordering — sequential if-not-triggered checks without nested structure
 - [Phase 03-01]: grayOutSweepLabel() mutates label color instead of deleting — preserves historical bar position for replay review
+- [Phase 03-02]: bosConfirmed resets at new sweep cycle start (not immediately after BOS fires) — Phase 4 reads true on BOS bar before reset
+- [Phase 03-02]: MAX_BOS_LINES (20) FIFO cap for BOS lines separate from MAX_LEVEL_LINES (30) — prevents reference level eviction by BOS drawings
+- [Phase 03-02]: Timeout check ordered before BOS detection — simultaneous timeout+BOS bar resolves as BOS
 
 ### Pending Todos
 
@@ -101,6 +105,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-16T13:56:00Z
-Stopped at: Completed 03-01-PLAN.md
-Resume file: .planning/phases/03-sweep-and-bos-detection/03-02-PLAN.md
+Last session: 2026-03-16T14:02:48.142Z
+Stopped at: Checkpoint Task 3: Phase 3 visual checkpoint — awaiting human approval on NQ1! 5M chart
+Resume file: None
