@@ -524,3 +524,26 @@ if barstate.isconfirmed
         bos1h := "BULLISH"
     else if not na(last1hSwingLow) and htf1h_close < last1hSwingLow
         bos1h := "BEARISH"
+
+// BIAS-03: VWAP positioning bias — ±5 point threshold (locked decision)
+// Computed at barstate.isconfirmed so value is current at barstate.islast table render.
+var string vwapBias = "NEUTRAL"
+if barstate.isconfirmed
+    if close > vwapValue + 5.0
+        vwapBias := "BULLISH"
+    else if close < vwapValue - 5.0
+        vwapBias := "BEARISH"
+    else
+        vwapBias := "NEUTRAL"
+
+// VOLT-01/02/03: Volatility regime from 1H ATR vs 20-day 1H ATR average
+// htf1h_atr    = ta.atr(14) on 1H chart (returned from expanded 1H security tuple)
+// htf1h_atrAvg = ta.sma(ta.atr(14), 480) inside 1H security context = 20-day 1H ATR baseline
+var string voltRegime = "NORMAL"
+if barstate.isconfirmed and not na(htf1h_atr) and not na(htf1h_atrAvg)
+    if htf1h_atr > htf1h_atrAvg * 1.5
+        voltRegime := "HIGH"
+    else if htf1h_atr < htf1h_atrAvg * 0.7
+        voltRegime := "LOW"
+    else
+        voltRegime := "NORMAL"
