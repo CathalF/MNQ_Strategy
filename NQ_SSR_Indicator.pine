@@ -480,3 +480,47 @@ if isPowerHourStart
     array.push(labelPool, powerHourLabel)
     if array.size(labelPool) > MAX_LEVEL_LABELS
         label.delete(array.shift(labelPool))
+
+// ── HTF BIAS STATE ────────────────────────────────────────────────────────────
+// BIAS-01: 4H structural bias via HH/HL (bullish) vs LH/LL (bearish)
+// Pivot values fire non-na only at confirmation bar (rightbars=2 lag = ~96 5M bars after swing peak).
+// Acceptable for structural bias — not an entry signal.
+var float htf4h_ph1 = na   // most recent confirmed 4H swing high
+var float htf4h_ph2 = na   // prior confirmed 4H swing high
+var float htf4h_pl1 = na   // most recent confirmed 4H swing low
+var float htf4h_pl2 = na   // prior confirmed 4H swing low
+var string bias4h   = "NEUTRAL"
+
+if barstate.isconfirmed
+    if not na(htf4h_ph)
+        htf4h_ph2 := htf4h_ph1
+        htf4h_ph1 := htf4h_ph
+    if not na(htf4h_pl)
+        htf4h_pl2 := htf4h_pl1
+        htf4h_pl1 := htf4h_pl
+    if not na(htf4h_ph1) and not na(htf4h_ph2) and not na(htf4h_pl1) and not na(htf4h_pl2)
+        bool isHH = htf4h_ph1 > htf4h_ph2
+        bool isHL = htf4h_pl1 > htf4h_pl2
+        bool isLH = htf4h_ph1 < htf4h_ph2
+        bool isLL = htf4h_pl1 < htf4h_pl2
+        if isHH and isHL
+            bias4h := "BULLISH"
+        else if isLH and isLL
+            bias4h := "BEARISH"
+        else
+            bias4h := "NEUTRAL"
+
+// BIAS-02: 1H BOS direction — most recent 1H close beyond a 1H swing point
+var float last1hSwingHigh = na
+var float last1hSwingLow  = na
+var string bos1h          = "NEUTRAL"
+
+if barstate.isconfirmed
+    if not na(htf1h_ph)
+        last1hSwingHigh := htf1h_ph
+    if not na(htf1h_pl)
+        last1hSwingLow  := htf1h_pl
+    if not na(last1hSwingHigh) and htf1h_close > last1hSwingHigh
+        bos1h := "BULLISH"
+    else if not na(last1hSwingLow) and htf1h_close < last1hSwingLow
+        bos1h := "BEARISH"
