@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 01-foundation/01-03-PLAN.md
-last_updated: "2026-03-15T20:29:00.692Z"
+stopped_at: Completed 02-01-PLAN.md — HTF bias engine plumbing
+last_updated: "2026-03-16T09:17:11.836Z"
 last_activity: 2026-03-15 — Completed 01-01 indicator scaffold (NQ_SSR_Indicator.pine)
 progress:
   total_phases: 6
   completed_phases: 1
-  total_plans: 3
-  completed_plans: 3
+  total_plans: 5
+  completed_plans: 4
   percent: 5
 ---
 
@@ -52,6 +52,7 @@ Progress: [█░░░░░░░░░] 5%
 *Updated after each plan completion*
 | Phase 01-foundation P02 | 5 | 2 tasks | 1 files |
 | Phase 01-foundation P03 | 10 | 2 tasks | 1 files |
+| Phase 02-htf-bias-engine P01 | 4 | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -75,6 +76,9 @@ Recent decisions affecting current work:
 - [Phase 01-03]: NY Open Drive takes priority over London-NY overlap (09:30-10:30) via conditional bgcolor() exclusion
 - [Phase 01-03]: Midday Chop rendered at alpha 68 vs 88 for all other sessions — more opaque for no-entry visual signal
 - [Phase 01-03]: Session labels use var label + delete-on-isNewTradingDay + isSessionStart create — current-day-only, no pile-up
+- [Phase 02-01]: ta.sma(ta.atr(14), 480) inside 1H security context = 20-day ATR baseline (not chart-TF average)
+- [Phase 02-01]: bos1h holds last confirmed direction — no else-NEUTRAL branch; persists until contradicted
+- [Phase 02-01]: VWAP bias threshold locked at 5.0 NQ points literal
 
 ### Pending Todos
 
@@ -88,6 +92,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-15T20:16:33.549Z
-Stopped at: Completed 01-foundation/01-03-PLAN.md
+Last session: 2026-03-16T09:17:11.834Z
+Stopped at: Completed 02-01-PLAN.md — HTF bias engine plumbing
 Resume file: None
