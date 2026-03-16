@@ -547,3 +547,18 @@ if barstate.isconfirmed and not na(htf1h_atr) and not na(htf1h_atrAvg)
         voltRegime := "LOW"
     else
         voltRegime := "NORMAL"
+
+// ── BIAS DASHBOARD ────────────────────────────────────────────────────────────
+// BIAS-05: On-chart dashboard table — bottom-right, 2 cols × 7 rows (header + 5 data + conflict)
+// Overall bias: strictest composite — BULLISH only when 4H + 1H BOS + VWAP all agree BULLISH.
+// MIXED when any signal disagrees.
+// CONFLICT: separate condition — fires when 4H structural bias ≠ 1H BOS direction specifically.
+
+var string overallBias = "MIXED"
+var bool   conflictFlag = false
+
+if barstate.isconfirmed
+    overallBias  := (bias4h == "BULLISH" and bos1h == "BULLISH" and vwapBias == "BULLISH") ? "BULLISH"
+                 : (bias4h == "BEARISH" and bos1h == "BEARISH" and vwapBias == "BEARISH") ? "BEARISH"
+                 : "MIXED"
+    conflictFlag := bias4h != "NEUTRAL" and bos1h != "NEUTRAL" and bias4h != bos1h
