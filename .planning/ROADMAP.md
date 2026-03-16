@@ -13,7 +13,7 @@ Build a Pine Script v6 TradingView indicator that visually detects and marks the
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation** - Indicator scaffold, drawing pools, session detection, key reference levels, and MTF infrastructure (completed 2026-03-15)
-- [ ] **Phase 2: HTF Bias Engine** - 4H structure bias, 1H BOS direction, VWAP positioning, volatility regime, and bias dashboard panel
+- [x] **Phase 2: HTF Bias Engine** - 4H structure bias, 1H BOS direction, VWAP positioning, volatility regime, and bias dashboard panel (completed 2026-03-16)
 - [ ] **Phase 3: Sweep and BOS Detection** - Liquidity sweep detection with wick-reversal confirmation and 5M break of structure state machine
 - [ ] **Phase 4: Zone Detection** - FVG and Order Block identification within confirmed sweep-to-BOS range
 - [ ] **Phase 5: Confluence and SSR Status Panel** - Confluence scoring against VWAP, Fib, and HTF OB, plus four-phase SSR status table
@@ -50,8 +50,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 02-01-PLAN.md — MTF tuple expansion, 4H structural bias, 1H BOS direction, VWAP bias, and volatility regime computation
-- [ ] 02-02-PLAN.md — Dashboard table rendering, overall bias composite, conflict flag, and Phase 2 visual checkpoint
+- [x] 02-01-PLAN.md — MTF tuple expansion, 4H structural bias, 1H BOS direction, VWAP bias, and volatility regime computation
+- [x] 02-02-PLAN.md — Dashboard table rendering, overall bias composite, conflict flag, and Phase 2 visual checkpoint
 
 ### Phase 3: Sweep and BOS Detection
 **Goal**: The indicator detects confirmed liquidity sweeps at key levels and then watches for a 5M break of structure, advancing the SSR state machine through phases 1 and 2, auto-invalidating if no BOS occurs within 30 minutes of the sweep.
@@ -104,7 +104,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete   | 2026-03-15 |
-| 2. HTF Bias Engine | 0/2 | Not started | - |
+| 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
 | 3. Sweep and BOS Detection | 0/TBD | Not started | - |
 | 4. Zone Detection | 0/TBD | Not started | - |
 | 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |

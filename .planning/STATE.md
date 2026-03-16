@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 02-01-PLAN.md — HTF bias engine plumbing
-last_updated: "2026-03-16T09:17:11.836Z"
+stopped_at: Completed 02-02-PLAN.md — HTF bias dashboard table rendering and visual checkpoint
+last_updated: "2026-03-16T09:30:22.193Z"
 last_activity: 2026-03-15 — Completed 01-01 indicator scaffold (NQ_SSR_Indicator.pine)
 progress:
   total_phases: 6
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 5
-  completed_plans: 4
+  completed_plans: 5
   percent: 5
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-15)
 
 **Core value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
-**Current focus:** Phase 1 - Foundation
+**Current focus:** Phase 3 - Sweep and BOS Detection
 
 ## Current Position
 
-Phase: 1 of 6 (Foundation)
-Plan: 1 of TBD in current phase
-Status: In progress
-Last activity: 2026-03-15 — Completed 01-01 indicator scaffold (NQ_SSR_Indicator.pine)
+Phase: 2 of 6 complete (HTF Bias Engine)
+Plan: Phase 2 all plans complete (2/2)
+Status: Phase 2 complete — ready for Phase 3
+Last activity: 2026-03-16 — Completed 02-02 dashboard table rendering + human visual checkpoint approved
 
-Progress: [█░░░░░░░░░] 5%
+Progress: [██░░░░░░░░] 33%
 
 ## Performance Metrics
 
@@ -53,6 +53,7 @@ Progress: [█░░░░░░░░░] 5%
 | Phase 01-foundation P02 | 5 | 2 tasks | 1 files |
 | Phase 01-foundation P03 | 10 | 2 tasks | 1 files |
 | Phase 02-htf-bias-engine P01 | 4 | 3 tasks | 1 files |
+| Phase 02-htf-bias-engine P02 | 15 | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -79,19 +80,22 @@ Recent decisions affecting current work:
 - [Phase 02-01]: ta.sma(ta.atr(14), 480) inside 1H security context = 20-day ATR baseline (not chart-TF average)
 - [Phase 02-01]: bos1h holds last confirmed direction — no else-NEUTRAL branch; persists until contradicted
 - [Phase 02-01]: VWAP bias threshold locked at 5.0 NQ points literal
+- [Phase 02-htf-bias-engine]: var table biasTable declared once; all table.cell() inside barstate.islast — prevents table recreation every bar
+- [Phase 02-htf-bias-engine]: conflictFlag else branch writes transparent cells to row 6 — prevents ghost amber cells after conflict resolves
+- [Phase 02-htf-bias-engine]: conflictFlag requires both signals non-NEUTRAL before firing — avoids spurious conflict on absent data
 
 ### Pending Todos
 
-- Manual TradingView verification: paste NQ_SSR_Indicator.pine into Pine Editor on NQ1!, confirm zero compile errors
+- None — Phase 2 visual checkpoint approved (all 7 checks passed on NQ1! 5M chart)
 
 ### Blockers/Concerns
 
 - **Phase 2 pre-work:** VWAP anchor decision resolved (RTH 9:30am ET) — no longer a blocker
 - **Phase 5 pre-work:** Fibonacci swing point definition (sweep extreme to BOS candle) needs manual validation against 3+ historical NQ setups before automation
-- **Manual verification required:** Pine Script compiles in-browser only — NQ_SSR_Indicator.pine must be loaded on TradingView to confirm zero compile errors before Phase 1 is marked complete
+- **Phase 2 resolved:** All bias signals and dashboard table human-verified on NQ1! 5M chart — compile confirmed zero errors, all 7 visual checks passed
 
 ## Session Continuity
 
-Last session: 2026-03-16T09:17:11.834Z
-Stopped at: Completed 02-01-PLAN.md — HTF bias engine plumbing
+Last session: 2026-03-16T09:30:22.191Z
+Stopped at: Completed 02-02-PLAN.md — HTF bias dashboard table rendering and visual checkpoint
 Resume file: None

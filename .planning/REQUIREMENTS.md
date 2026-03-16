@@ -35,14 +35,14 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **BIAS-01**: Indicator pulls 4H chart data via `request.security()` with `lookahead_off` to determine HTF structure (HH/HL vs LH/LL)
 - [x] **BIAS-02**: Indicator pulls 1H chart data to identify most recent break of structure direction
 - [x] **BIAS-03**: VWAP positioning bias computed (bullish if price > VWAP, bearish if below, neutral within 5 pts)
-- [ ] **BIAS-04**: Conflict flag set when HTF bias disagrees with LTF BOS direction
-- [ ] **BIAS-05**: On-chart HTF bias dashboard panel displays 4H bias, 1H BOS direction, VWAP bias, and overall daily bias
+- [x] **BIAS-04**: Conflict flag set when HTF bias disagrees with LTF BOS direction
+- [x] **BIAS-05**: On-chart HTF bias dashboard panel displays 4H bias, 1H BOS direction, VWAP bias, and overall daily bias
 
 ### Volatility
 
 - [x] **VOLT-01**: Indicator computes 14-period ATR on 1H chart via `request.security()`
 - [x] **VOLT-02**: Indicator computes 20-day moving average of ATR for comparison
-- [ ] **VOLT-03**: Volatility regime displayed as label on chart (NORMAL / HIGH / LOW) based on ATR vs average thresholds
+- [x] **VOLT-03**: Volatility regime displayed as label on chart (NORMAL / HIGH / LOW) based on ATR vs average thresholds
 
 ### Sweep Detection
 
@@ -147,11 +147,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BIAS-01 | Phase 2 | Complete |
 | BIAS-02 | Phase 2 | Complete |
 | BIAS-03 | Phase 2 | Complete |
-| BIAS-04 | Phase 2 | Pending |
-| BIAS-05 | Phase 2 | Pending |
+| BIAS-04 | Phase 2 | Complete |
+| BIAS-05 | Phase 2 | Complete |
 | VOLT-01 | Phase 2 | Complete |
 | VOLT-02 | Phase 2 | Complete |
-| VOLT-03 | Phase 2 | Pending |
+| VOLT-03 | Phase 2 | Complete |
 | SWEP-01 | Phase 3 | Pending |
 | SWEP-02 | Phase 3 | Pending |
 | SWEP-03 | Phase 3 | Pending |
