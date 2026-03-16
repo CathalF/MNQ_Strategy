@@ -29,15 +29,25 @@ var int DRAWING_LOOKBACK = 100  // configurable cleanup depth; tuned in Phase 4
 // Phase 2 bias engine and Phase 5 confluence expand these tuples; do NOT add new calls.
 // MTF-02: explicit lookahead=barmerge.lookahead_off on every call (no future-bar leakage).
 // MTF-03: 2 unique calls total — well under the 40-call budget.
-[htf4h_high, htf4h_low, htf4h_close] = request.security(
+// Phase 2 expansion: 4H tuple adds htf4h_ph (pivot high) and htf4h_pl (pivot low) for BIAS-01.
+[htf4h_high, htf4h_low, htf4h_close, htf4h_ph, htf4h_pl] = request.security(
     syminfo.tickerid, "240",
-    [high, low, close],
+    [high, low, close,
+     ta.pivothigh(high, 2, 2),
+     ta.pivotlow(low, 2, 2)],
     lookahead = barmerge.lookahead_off
 )
 
-[htf1h_high, htf1h_low, htf1h_close] = request.security(
+// Phase 2 expansion: 1H tuple adds htf1h_atr, htf1h_atrAvg (volatility regime), htf1h_ph, htf1h_pl.
+// ta.sma(ta.atr(14), 480) = 20-day ATR average in 1H context (24 bars/day × 20 days = 480 bars).
+// Computed inside security() so it counts 20 1H days, not 20 chart-TF bars.
+[htf1h_high, htf1h_low, htf1h_close, htf1h_atr, htf1h_atrAvg, htf1h_ph, htf1h_pl] = request.security(
     syminfo.tickerid, "60",
-    [high, low, close],
+    [high, low, close,
+     ta.atr(14),
+     ta.sma(ta.atr(14), 480),
+     ta.pivothigh(high, 2, 2),
+     ta.pivotlow(low, 2, 2)],
     lookahead = barmerge.lookahead_off
 )
 
