@@ -46,10 +46,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Sweep Detection
 
-- [ ] **SWEP-01**: Indicator detects when price wicks through a key level (PDH, PDL, ONH, ONL, session highs/lows, 5M/15M swing points)
-- [ ] **SWEP-02**: Sweep confirmation requires price to reverse back through the level within 1-3 candles
-- [ ] **SWEP-03**: Sweep direction and extreme price are stored for downstream SSR phases
-- [ ] **SWEP-04**: Sweep markers drawn on chart with labels showing which level was swept
+- [x] **SWEP-01**: Indicator detects when price wicks through a key level (PDH, PDL, ONH, ONL, session highs/lows, 5M/15M swing points)
+- [x] **SWEP-02**: Sweep confirmation requires price to reverse back through the level within 1-3 candles
+- [x] **SWEP-03**: Sweep direction and extreme price are stored for downstream SSR phases
+- [x] **SWEP-04**: Sweep markers drawn on chart with labels showing which level was swept
 
 ### Break of Structure
 
@@ -152,10 +152,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | VOLT-01 | Phase 2 | Complete |
 | VOLT-02 | Phase 2 | Complete |
 | VOLT-03 | Phase 2 | Complete |
-| SWEP-01 | Phase 3 | Pending |
-| SWEP-02 | Phase 3 | Pending |
-| SWEP-03 | Phase 3 | Pending |
-| SWEP-04 | Phase 3 | Pending |
+| SWEP-01 | Phase 3 | Complete |
+| SWEP-02 | Phase 3 | Complete |
+| SWEP-03 | Phase 3 | Complete |
+| SWEP-04 | Phase 3 | Complete |
 | BOS-01 | Phase 3 | Pending |
 | BOS-02 | Phase 3 | Pending |
 | BOS-03 | Phase 3 | Pending |

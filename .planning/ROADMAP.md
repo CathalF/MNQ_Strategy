@@ -65,7 +65,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 03-01-PLAN.md — 5M/15M pivot security calls, session high/low tracker, sweep state machine and label drawing (SWEP-01 through SWEP-04)
+- [x] 03-01-PLAN.md — 5M/15M pivot security calls, session high/low tracker, sweep state machine and label drawing (SWEP-01 through SWEP-04)
 - [ ] 03-02-PLAN.md — BOS detection, 30-min wall-clock timeout, BOS line/label drawings, pool cap increases, Phase 3 visual checkpoint (BOS-01 through BOS-04)
 
 ### Phase 4: Zone Detection
@@ -109,7 +109,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete   | 2026-03-15 |
 | 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
-| 3. Sweep and BOS Detection | 0/2 | Not started | - |
+| 3. Sweep and BOS Detection | 1/2 | In progress | - |
 | 4. Zone Detection | 0/TBD | Not started | - |
 | 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |
 | 6. Polish and Toggles | 0/TBD | Not started | - |
