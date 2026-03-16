@@ -19,8 +19,9 @@ var labelPool = array.new<label>(0)
 var boxPool   = array.new<box>(0)
 
 // Per-pool size constants — total across all phases must stay under 500 per type
-var int MAX_LEVEL_LINES  = 10   // 4 reference levels × 2 days = 8 lines max; 10 is safe
-var int MAX_LEVEL_LABELS = 10   // matching labels for PDH/PDL/ONH/ONL
+var int MAX_LEVEL_LINES  = 30   // raised from 10 for Phase 3: 10 reference + 20 BOS lines
+var int MAX_LEVEL_LABELS = 35   // raised from 10 for Phase 3: 10 reference + 25 sweep/BOS labels
+var int MAX_BOS_LINES    = 20   // separate BOS line budget (within the 30 total; 500-line limit safe)
 var int MAX_BOX_OBJECTS  = 200  // reserved for Phase 4 zone boxes (FVG, OB)
 var int DRAWING_LOOKBACK = 100  // configurable cleanup depth; tuned in Phase 4
 
@@ -549,6 +550,15 @@ var float  sweepExtremePrice = na      // wick extreme (high or low) of the swee
 var int    sweepCandleBar    = na      // bar_index of sweep confirmation candle
 var int    sweepTimeMs       = na      // UNIX ms when sweep confirmed (for 30-min timeout)
 var label  sweepLabelId      = na      // stored label ref — mutated to gray on invalidation
+
+// ── BOS STATE ──────────────────────────────────────────────────────────────────
+// Phase 4 reads these vars on the bar they fire (single-bar pulse for bosConfirmed).
+// bosConfirmed resets to false at the start of each new sweep cycle (not immediately after BOS).
+// bosPrice and bosBar persist after BOS fires so Phase 4 can use them for zone detection range.
+
+var bool   bosConfirmed = false   // single-bar pulse — true only on the bar BOS fires
+var float  bosPrice     = na      // swing point price that was broken (Phase 4/5 use for Fib)
+var int    bosBar       = na      // bar_index of BOS confirmation candle
 
 // Pending-reversal window state (SWEP-02: 1-3 candle reversal window)
 var bool   pendingSweep      = false
