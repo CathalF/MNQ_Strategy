@@ -562,3 +562,103 @@ if barstate.isconfirmed
                  : (bias4h == "BEARISH" and bos1h == "BEARISH" and vwapBias == "BEARISH") ? "BEARISH"
                  : "MIXED"
     conflictFlag := bias4h != "NEUTRAL" and bos1h != "NEUTRAL" and bias4h != bos1h
+
+// Table declaration — var ensures it is created once, not every bar
+var table biasTable = table.new(
+    position.bottom_right, 2, 7,
+    bgcolor      = color.new(color.black, 20),
+    border_color = color.new(color.gray, 40),
+    border_width = 1,
+    frame_color  = color.new(color.gray, 40),
+    frame_width  = 1
+)
+
+if barstate.islast
+    // Pre-compute cell colors — avoids repeating ternary logic inline
+    color bgBull  = color.new(color.green,  20)
+    color bgBear  = color.new(color.red,    20)
+    color bgNeut  = color.new(color.gray,   40)
+    color bgAmber = color.new(color.orange, 68)   // matches Midday Chop (CONTEXT.md locked)
+    color bgBlue  = color.new(color.blue,   30)   // LOW volatility
+
+    color overallColor = overallBias == "BULLISH" ? bgBull
+                       : overallBias == "BEARISH" ? bgBear
+                       : bgNeut
+
+    color bias4hColor  = bias4h == "BULLISH" ? bgBull
+                       : bias4h == "BEARISH" ? bgBear
+                       : bgNeut
+
+    color bos1hColor   = bos1h == "BULLISH" ? bgBull
+                       : bos1h == "BEARISH" ? bgBear
+                       : bgNeut
+
+    color vwapColor    = vwapBias == "BULLISH" ? bgBull
+                       : vwapBias == "BEARISH" ? bgBear
+                       : bgNeut
+
+    color voltColor    = voltRegime == "HIGH"  ? bgBear
+                       : voltRegime == "LOW"   ? bgBlue
+                       : bgNeut
+
+    // Row 0: Header
+    table.cell(biasTable, 0, 0, "SSR BIAS",
+        text_color = color.white, text_size = size.small,
+        bgcolor = color.new(color.gray, 50))
+    table.cell(biasTable, 1, 0, "",
+        bgcolor = color.new(color.gray, 50))
+
+    // Row 1: Overall Bias (BIAS-05 — primary go/no-go signal)
+    table.cell(biasTable, 0, 1, "Overall",
+        text_color = color.white, text_size = size.small,
+        bgcolor = color.new(color.gray, 60))
+    table.cell(biasTable, 1, 1, overallBias,
+        text_color = color.white, text_size = size.small,
+        bgcolor = overallColor)
+
+    // Row 2: 4H Structural Bias (BIAS-01)
+    table.cell(biasTable, 0, 2, "4H Bias",
+        text_color = color.white, text_size = size.small,
+        bgcolor = color.new(color.gray, 60))
+    table.cell(biasTable, 1, 2, bias4h,
+        text_color = color.white, text_size = size.small,
+        bgcolor = bias4hColor)
+
+    // Row 3: 1H BOS Direction (BIAS-02)
+    table.cell(biasTable, 0, 3, "1H BOS",
+        text_color = color.white, text_size = size.small,
+        bgcolor = color.new(color.gray, 60))
+    table.cell(biasTable, 1, 3, bos1h,
+        text_color = color.white, text_size = size.small,
+        bgcolor = bos1hColor)
+
+    // Row 4: VWAP Bias (BIAS-03)
+    table.cell(biasTable, 0, 4, "VWAP",
+        text_color = color.white, text_size = size.small,
+        bgcolor = color.new(color.gray, 60))
+    table.cell(biasTable, 1, 4, vwapBias,
+        text_color = color.white, text_size = size.small,
+        bgcolor = vwapColor)
+
+    // Row 5: Volatility Regime (VOLT-03)
+    table.cell(biasTable, 0, 5, "Volatility",
+        text_color = color.white, text_size = size.small,
+        bgcolor = color.new(color.gray, 60))
+    table.cell(biasTable, 1, 5, voltRegime,
+        text_color = color.white, text_size = size.small,
+        bgcolor = voltColor)
+
+    // Row 6: Conflict row (BIAS-04) — BOTH branches must be written to prevent ghost cells.
+    // Anti-pattern: only writing the true branch leaves amber cells visible after conflict resolves.
+    if conflictFlag
+        table.cell(biasTable, 0, 6, "CONFLICT",
+            text_color = color.white, text_size = size.small,
+            bgcolor = bgAmber)
+        table.cell(biasTable, 1, 6, "4H vs 1H",
+            text_color = color.white, text_size = size.small,
+            bgcolor = bgAmber)
+    else
+        table.cell(biasTable, 0, 6, "",
+            bgcolor = color.new(color.black, 100))
+        table.cell(biasTable, 1, 6, "",
+            bgcolor = color.new(color.black, 100))
