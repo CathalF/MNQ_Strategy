@@ -61,10 +61,10 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Zone Detection
 
 - [x] **ZONE-01**: Fair Value Gaps (FVGs) detected between sweep candle and BOS candle — 3-candle pattern where candle 1 and candle 3 wicks don't overlap
-- [ ] **ZONE-02**: FVG zones drawn as shaded boxes, color-coded by direction, with midpoint line
+- [x] **ZONE-02**: FVG zones drawn as shaded boxes, color-coded by direction, with midpoint line
 - [x] **ZONE-03**: Order Blocks (OBs) detected — last opposing-color candle before BOS
-- [ ] **ZONE-04**: OB zones drawn as highlighted boxes with midpoint entry reference line
-- [ ] **ZONE-05**: If no FVG or OB is found, setup is invalidated (breaker blocks deferred to v2)
+- [x] **ZONE-04**: OB zones drawn as highlighted boxes with midpoint entry reference line
+- [x] **ZONE-05**: If no FVG or OB is found, setup is invalidated (breaker blocks deferred to v2)
 
 ### Confluence
 
@@ -161,10 +161,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BOS-03 | Phase 3 | Complete |
 | BOS-04 | Phase 3 | Complete |
 | ZONE-01 | Phase 4 | Complete |
-| ZONE-02 | Phase 4 | Pending |
+| ZONE-02 | Phase 4 | Complete |
 | ZONE-03 | Phase 4 | Complete |
-| ZONE-04 | Phase 4 | Pending |
-| ZONE-05 | Phase 4 | Pending |
+| ZONE-04 | Phase 4 | Complete |
+| ZONE-05 | Phase 4 | Complete |
 | CONF-01 | Phase 5 | Pending |
 | CONF-02 | Phase 5 | Pending |
 | CONF-03 | Phase 5 | Pending |

@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: in_progress
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-03-16T19:18:00.000Z"
+status: completed
+stopped_at: "Checkpoint: Phase 4 visual verification on NQ1! 5M (04-02 Task 3)"
+last_updated: "2026-03-16T19:05:11.965Z"
 last_activity: 2026-03-16 — Completed 04-01 zone state variable setup
 progress:
   total_phases: 6
-  completed_phases: 3
-  total_plans: 8
-  completed_plans: 8
+  completed_phases: 4
+  total_plans: 9
+  completed_plans: 9
   percent: 42
 ---
 
@@ -57,6 +57,7 @@ Progress: [████░░░░░░] 42%
 | Phase 03-sweep-and-bos-detection P01 | 2 | 2 tasks | 1 files |
 | Phase 03-sweep-and-bos-detection P02 | 3 | 2 tasks | 1 files |
 | Phase 04-zone-detection P01 | 2 | 2 tasks | 1 files |
+| Phase 04-zone-detection P02 | 2 | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -96,6 +97,9 @@ Recent decisions affecting current work:
 - [Phase 04-01]: zoneSearchFromBar/zoneSweepDirection declared in BOS STATE section (co-located with sweepCandleBar/sweepDirection) — assigned before clearance in bosFired block
 - [Phase 04-01]: ZONE DETECTION STATE block placed between Phase 3 BOS and HTF BIAS sections — preserves logical phase ordering
 - [Phase 04-01]: obTop/obBottom/obFound added as OB detection intermediate state vars — required by Phase 4 OB logic in 04-02+
+- [Phase 04-02]: Tasks 1+2 committed as single atomic commit — OB scan and invalidation are continuations inside same if bosConfirmed block as Task 1; splitting would leave unterminated block
+- [Phase 04-02]: fvgLeftBar = zoneSearchFromBar for horizontal box position per CONTEXT.md locked geometry; fvgTop/fvgBottom still derived from i/i+2 candle offsets
+- [Phase 04-02]: zoneSearchFromBar and zoneSweepDirection reset to na in invalidation branch so next bosConfirmed bar starts clean
 
 ### Pending Todos
 
@@ -109,6 +113,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-16T19:18:00.000Z
-Stopped at: Completed 04-01-PLAN.md
-Resume file: .planning/phases/04-zone-detection/04-02-PLAN.md
+Last session: 2026-03-16T19:05:11.963Z
+Stopped at: Checkpoint: Phase 4 visual verification on NQ1! 5M (04-02 Task 3)
+Resume file: None
