@@ -871,6 +871,33 @@ if sweepActive and barstate.isconfirmed
             // NOTE: sweepLabelId is NOT reset here — it stays grayed-in-place by Phase 4
             // (Phase 4 may want to reference sweep label position; reset at next sweep cycle)
 
+// ── ZONE DETECTION STATE ─────────────────────────────────────────────────────
+// Phase 4: FVG and Order Block detection vars.
+// zoneSearchFromBar / zoneSweepDirection set by Phase 3 BOS block above.
+// Phase 5 reads: zoneActive, zoneType, zoneHigh, zoneLow, zoneMidpoint, fvgActive, obActive
+
+// Scan boundaries (set by Phase 3 preserve block)
+// var int    zoneSearchFromBar  = na   ← already declared above in Phase 3 block
+// var string zoneSweepDirection = na   ← already declared above in Phase 3 block
+
+// Zone drawing pool cap
+var int MAX_ZONE_LINES = 20   // midpoint dashed lines; shares linePool, separate cap
+
+// OB detection state
+var float  obTop    = na
+var float  obBottom = na
+var bool   obFound  = false
+
+// Phase 5 exposure variables
+var bool   zoneActive   = false   // true when >= 1 zone found for current setup
+var string zoneType     = "NONE"  // "FVG", "OB", "FVG+OB", or "NONE"
+var float  zoneHigh     = na      // union max top across all found zones
+var float  zoneLow      = na      // union min bottom across all found zones
+var float  zoneMidpoint = na      // midpoint of primary zone (first FVG, or OB if no FVG)
+var bool   fvgActive    = false   // true if at least one FVG was found
+var bool   obActive     = false   // true if OB was found
+// ─────────────────────────────────────────────────────────────────────────────
+
 // ── HTF BIAS STATE ────────────────────────────────────────────────────────────
 // BIAS-01: 4H structural bias via HH/HL (bullish) vs LH/LL (bearish)
 // Pivot values fire non-na only at confirmation bar (rightbars=2 lag = ~96 5M bars after swing peak).
