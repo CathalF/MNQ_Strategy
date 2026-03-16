@@ -560,6 +560,11 @@ var bool   bosConfirmed = false   // single-bar pulse — true only on the bar B
 var float  bosPrice     = na      // swing point price that was broken (Phase 4/5 use for Fib)
 var int    bosBar       = na      // bar_index of BOS confirmation candle
 
+// Zone scan boundary preservation (Phase 4 left-edge context — Research.md Pattern 1)
+// Must be declared here; assigned in the bosFired block BEFORE sweep vars are cleared.
+var int    zoneSearchFromBar  = na   // preserved sweep bar for Phase 4 left-edge scan boundary
+var string zoneSweepDirection = na   // preserved sweep direction for Phase 4 zone type selection
+
 // Pending-reversal window state (SWEP-02: 1-3 candle reversal window)
 var bool   pendingSweep      = false
 var int    pendingBars       = 0
@@ -581,8 +586,7 @@ if barstate.isconfirmed
     // Advance pending counter and check for reversal confirmation (SWEP-02).
     if pendingSweep
         pendingBars += 1
-        bool reversed = (pendingDirection == "BEARISH" and close < pendingLevel) or
-                        (pendingDirection == "BULLISH" and close > pendingLevel)
+        reversed = (pendingDirection == "BEARISH" and close < pendingLevel) or (pendingDirection == "BULLISH" and close > pendingLevel)
         if reversed
             // Confirmed sweep — gray out any existing active sweep label first
             if sweepActive
@@ -596,16 +600,15 @@ if barstate.isconfirmed
             sweepTimeMs       := time
             // Draw sweep label at wick extreme (SWEP-04)
             // Bearish sweep = red arrow_down label above bar; bullish = green arrow_up below bar
-            bool isBearishSweep = sweepDirection == "BEARISH"
             sweepLabelId := label.new(
                 x         = bar_index,
                 y         = sweepExtremePrice,
                 text      = pendingLevelName + " ⚡",
                 xloc      = xloc.bar_index,
-                style     = isBearishSweep ? label.style_arrow_down : label.style_arrow_up,
-                color     = isBearishSweep ? color.new(color.red, 20) : color.new(color.green, 20),
+                style     = sweepDirection == "BEARISH" ? label.style_arrowdown : label.style_arrowup,
+                color     = sweepDirection == "BEARISH" ? color.red : color.green,
                 textcolor = color.white,
-                size      = size.small
+                size      = size.normal
             )
             array.push(labelPool, sweepLabelId)
             if array.size(labelPool) > MAX_LEVEL_LABELS
@@ -620,7 +623,7 @@ if barstate.isconfirmed
     else if not inMiddayChop and not pendingSweep
 
         // --- Key level detection (SWEP-01, priority tier) ---
-        bool keyLevelTriggered = false
+        keyLevelTriggered = false
 
         // PDH bearish sweep: wick above, close still at or above (pending reversal) OR close back below (immediate)
         if not na(prevDayHigh) and high > prevDayHigh and not keyLevelTriggered
@@ -790,7 +793,7 @@ if sweepActive and barstate.isconfirmed
     // ── Timeout check (BOS-04) ────────────────────────────────────────────────
     // 30 minutes = 1,800,000 ms. Wall-clock comparison: same 30 real minutes on any chart TF.
     // Check timeout BEFORE BOS detection so a simultaneous BOS + timeout resolves as BOS.
-    bool timedOut = not na(sweepTimeMs) and (time - sweepTimeMs) >= 1_800_000
+    timedOut = not na(sweepTimeMs) and (time - sweepTimeMs) >= 1800000
 
     if timedOut
         // Invalidate: gray out sweep label, reset state to idle
@@ -803,7 +806,7 @@ if sweepActive and barstate.isconfirmed
 
     else
         // ── BOS detection (BOS-01, BOS-02) ───────────────────────────────────
-        bool bosFired = false
+        bosFired = false
 
         // Bearish sweep → expect bullish BOS (close above the most recent 5M swing high)
         if sweepDirection == "BEARISH" and not na(bos5mSwingHigh)
@@ -824,18 +827,16 @@ if sweepActive and barstate.isconfirmed
         if bosFired
             // Draw BOS horizontal line at the broken swing price (BOS-03, CONTEXT.md locked)
             // extend.right per user decision; linePool FIFO with MAX_BOS_LINES cap
-            bool isBullishBOS = sweepDirection == "BEARISH"   // bearish sweep → bullish BOS
-            color bosColor = isBullishBOS ? color.green : color.red
-
-            line bosLine = line.new(
+            // bearish sweep → bullish BOS; bullish sweep → bearish BOS
+            bosLine = line.new(
                 x1     = bar_index,
                 y1     = bosPrice,
                 x2     = bar_index + 1,
                 y2     = bosPrice,
                 extend = extend.right,
                 style  = line.style_solid,
-                color  = bosColor,
-                width  = 1
+                color  = sweepDirection == "BEARISH" ? color.green : color.red,
+                width  = 2
             )
             array.push(linePool, bosLine)
             if array.size(linePool) > MAX_BOS_LINES
@@ -843,21 +844,24 @@ if sweepActive and barstate.isconfirmed
 
             // Draw BOS arrow label at the BOS candle (BOS-03)
             // Text and style per CONTEXT.md locked decision
-            label bosLabel = label.new(
+            bosLabel = label.new(
                 x         = bar_index,
-                y         = isBullishBOS ? low : high,
-                text      = isBullishBOS ? "BOS ↑" : "BOS ↓",
+                y         = sweepDirection == "BEARISH" ? low : high,
+                text      = sweepDirection == "BEARISH" ? "BOS ↑" : "BOS ↓",
                 xloc      = xloc.bar_index,
-                style     = isBullishBOS ? label.style_arrow_up : label.style_arrow_down,
-                color     = bosColor,
+                style     = sweepDirection == "BEARISH" ? label.style_arrowup : label.style_arrowdown,
+                color     = sweepDirection == "BEARISH" ? color.green : color.red,
                 textcolor = color.white,
-                size      = size.small
+                size      = size.normal
             )
             array.push(labelPool, bosLabel)
             if array.size(labelPool) > MAX_LEVEL_LABELS
                 label.delete(array.shift(labelPool))
 
             // Advance state machine: sweep resolved, reset sweep vars
+            // Preserve for Phase 4 (must be before := na below — Research.md Pattern 1)
+            zoneSearchFromBar  := sweepCandleBar
+            zoneSweepDirection := sweepDirection
             // sweepActive → false; bosConfirmed stays true for Phase 4 to read THIS bar
             sweepActive       := false
             sweepDirection    := na   // preserve bosPrice/bosBar for Phase 4
@@ -885,10 +889,10 @@ if barstate.isconfirmed
         htf4h_pl2 := htf4h_pl1
         htf4h_pl1 := htf4h_pl
     if not na(htf4h_ph1) and not na(htf4h_ph2) and not na(htf4h_pl1) and not na(htf4h_pl2)
-        bool isHH = htf4h_ph1 > htf4h_ph2
-        bool isHL = htf4h_pl1 > htf4h_pl2
-        bool isLH = htf4h_ph1 < htf4h_ph2
-        bool isLL = htf4h_pl1 < htf4h_pl2
+        isHH = htf4h_ph1 > htf4h_ph2
+        isHL = htf4h_pl1 > htf4h_pl2
+        isLH = htf4h_ph1 < htf4h_ph2
+        isLL = htf4h_pl1 < htf4h_pl2
         if isHH and isHL
             bias4h := "BULLISH"
         else if isLH and isLL
