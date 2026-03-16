@@ -47,7 +47,11 @@ Plans:
   2. Volatility regime label (NORMAL / HIGH / LOW) is visible on the chart and updates as ATR changes relative to its 20-day average
   3. Conflict flag is set and visible when 4H bias disagrees with 1H BOS direction
   4. Closing the chart and reopening it shows the same bias values — signals do not reprint or change retroactively on historical bars
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — MTF tuple expansion, 4H structural bias, 1H BOS direction, VWAP bias, and volatility regime computation
+- [ ] 02-02-PLAN.md — Dashboard table rendering, overall bias composite, conflict flag, and Phase 2 visual checkpoint
 
 ### Phase 3: Sweep and BOS Detection
 **Goal**: The indicator detects confirmed liquidity sweeps at key levels and then watches for a 5M break of structure, advancing the SSR state machine through phases 1 and 2, auto-invalidating if no BOS occurs within 30 minutes of the sweep.
@@ -100,7 +104,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete   | 2026-03-15 |
-| 2. HTF Bias Engine | 0/TBD | Not started | - |
+| 2. HTF Bias Engine | 0/2 | Not started | - |
 | 3. Sweep and BOS Detection | 0/TBD | Not started | - |
 | 4. Zone Detection | 0/TBD | Not started | - |
 | 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |
