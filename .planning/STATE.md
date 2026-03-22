@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: verifying
-stopped_at: Phase 6 context gathered
-last_updated: "2026-03-22T20:14:08.268Z"
+stopped_at: "06-01 checkpoint:human-verify — Tasks 1+2 complete, awaiting Task 3 visual verification"
+last_updated: "2026-03-22T20:37:45.352Z"
 last_activity: 2026-03-22 — Completed 05-02 SSR Status Panel (Phase 5 complete)
 progress:
   total_phases: 6
-  completed_phases: 5
-  total_plans: 11
-  completed_plans: 11
+  completed_phases: 6
+  total_plans: 12
+  completed_plans: 12
   percent: 91
 ---
 
@@ -60,6 +60,7 @@ Progress: [█████████░] 91%
 | Phase 04-zone-detection P02 | 2 | 2 tasks | 1 files |
 | Phase 05-confluence-and-ssr-status-panel P01 | 3 | 3 tasks | 1 files |
 | Phase 05-confluence-and-ssr-status-panel P02 | 10 | 2 tasks | 1 files |
+| Phase 06-polish-and-toggles P01 | 4 | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -109,6 +110,10 @@ Recent decisions affecting current work:
 - [Phase 05-02]: Both header row cells written unconditionally — prevents ghost cells on state transitions
 - [Phase 05-02]: Single inline ternary per status cell (CONFIRMED/INVALID/ACTIVE/PENDING) — eliminates ghost cell risk on state changes
 - [Phase 05-02]: position.top_right for SSR panel confirmed non-overlapping with biasTable at position.bottom_right
+- [Phase 06-01]: showKeyLevels covers PDH/PDL/ONH/ONL lines, CDH/CDL labels, and VWAP (single toggle per CONTEXT.md)
+- [Phase 06-01]: State machine variables (sweepActive, bosConfirmed, etc.) are NOT gated by any toggle bool — only drawing creation is gated
+- [Phase 06-01]: Panel toggle else branch uses table.delete()+table.new() re-create to prevent stale table ID runtime error
+- [Phase 06-01]: FVG/OB accumulator updates (fvgCount, fvgUnionHigh, fvgUnionLow) run unconditionally regardless of showFVG — zone detection state must be correct for Phase 5 confluence scoring
 
 ### Pending Todos
 
@@ -122,6 +127,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-03-22T20:14:08.265Z
-Stopped at: Phase 6 context gathered
-Resume file: .planning/phases/06-polish-and-toggles/06-CONTEXT.md
+Last session: 2026-03-22T20:37:35.911Z
+Stopped at: 06-01 checkpoint:human-verify — Tasks 1+2 complete, awaiting Task 3 visual verification
+Resume file: None
