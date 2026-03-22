@@ -185,7 +185,7 @@ var line pdlLine     = na   // locked PDL (yesterday's low)  — red dashed
 var line prevPdhLine = na   // developing CDH (today's growing high) — dotted, lighter
 var line prevPdlLine = na   // developing CDL (today's growing low)  — dotted, lighter
 
-if barstate.isconfirmed and isNewTradingDay
+if barstate.isconfirmed and isNewTradingDay and showKeyLevels
     // Recreate locked PDH/PDL lines for the new day
     if not na(prevDayHigh)
         line.delete(pdhLine)
@@ -217,7 +217,7 @@ if barstate.isconfirmed and isNewTradingDay
 
 // Developing day high/low — dotted lighter lines updated every confirmed bar.
 // These sit alongside the locked PDH/PDL so both are visible simultaneously.
-if barstate.isconfirmed and not na(currDayHigh)
+if barstate.isconfirmed and not na(currDayHigh) and showKeyLevels
     if na(prevPdhLine)
         prevPdhLine := line.new(
             x1=bar_index, y1=currDayHigh, x2=bar_index + 1, y2=currDayHigh,
@@ -228,7 +228,7 @@ if barstate.isconfirmed and not na(currDayHigh)
         line.set_y1(prevPdhLine, currDayHigh)
         line.set_y2(prevPdhLine, currDayHigh)
 
-if barstate.isconfirmed and not na(currDayLow)
+if barstate.isconfirmed and not na(currDayLow) and showKeyLevels
     if na(prevPdlLine)
         prevPdlLine := line.new(
             x1=bar_index, y1=currDayLow, x2=bar_index + 1, y2=currDayLow,
@@ -247,61 +247,62 @@ var label prevPdhLabel = na   // CDH label (today's developing high)
 var label prevPdlLabel = na   // CDL label (today's developing low)
 
 if barstate.islast
-    label.delete(pdhLabel)
-    label.delete(pdlLabel)
-    label.delete(prevPdhLabel)
-    label.delete(prevPdlLabel)
+    if showKeyLevels
+        label.delete(pdhLabel)
+        label.delete(pdlLabel)
+        label.delete(prevPdhLabel)
+        label.delete(prevPdlLabel)
 
-    // Developing CDH/CDL labels (today's growing range)
-    if not na(currDayHigh)
-        prevPdhLabel := label.new(
-            x=bar_index + 5, y=currDayHigh,
-            text="CDH: " + str.tostring(currDayHigh, format.mintick),
-            xloc=xloc.bar_index,
-            style=label.style_label_left,
-            color=color.new(color.green, 75),
-            textcolor=color.new(color.green, 30),
-            size=size.small
-        )
+        // Developing CDH/CDL labels (today's growing range)
+        if not na(currDayHigh)
+            prevPdhLabel := label.new(
+                x=bar_index + 5, y=currDayHigh,
+                text="CDH: " + str.tostring(currDayHigh, format.mintick),
+                xloc=xloc.bar_index,
+                style=label.style_label_left,
+                color=color.new(color.green, 75),
+                textcolor=color.new(color.green, 30),
+                size=size.small
+            )
 
-    if not na(currDayLow)
-        prevPdlLabel := label.new(
-            x=bar_index + 5, y=currDayLow,
-            text="CDL: " + str.tostring(currDayLow, format.mintick),
-            xloc=xloc.bar_index,
-            style=label.style_label_left,
-            color=color.new(color.red, 75),
-            textcolor=color.new(color.red, 30),
-            size=size.small
-        )
+        if not na(currDayLow)
+            prevPdlLabel := label.new(
+                x=bar_index + 5, y=currDayLow,
+                text="CDL: " + str.tostring(currDayLow, format.mintick),
+                xloc=xloc.bar_index,
+                style=label.style_label_left,
+                color=color.new(color.red, 75),
+                textcolor=color.new(color.red, 30),
+                size=size.small
+            )
 
-    if not na(prevDayHigh)
-        pdhLabel := label.new(
-            x=bar_index + 5, y=prevDayHigh,
-            text="PDH: " + str.tostring(prevDayHigh, format.mintick),
-            xloc=xloc.bar_index,
-            style=label.style_label_left,
-            color=color.new(color.green, 85),
-            textcolor=color.green,
-            size=size.small
-        )
-        array.push(labelPool, pdhLabel)
-        if array.size(labelPool) > MAX_LEVEL_LABELS
-            label.delete(array.shift(labelPool))
+        if not na(prevDayHigh)
+            pdhLabel := label.new(
+                x=bar_index + 5, y=prevDayHigh,
+                text="PDH: " + str.tostring(prevDayHigh, format.mintick),
+                xloc=xloc.bar_index,
+                style=label.style_label_left,
+                color=color.new(color.green, 85),
+                textcolor=color.green,
+                size=size.small
+            )
+            array.push(labelPool, pdhLabel)
+            if array.size(labelPool) > MAX_LEVEL_LABELS
+                label.delete(array.shift(labelPool))
 
-    if not na(prevDayLow)
-        pdlLabel := label.new(
-            x=bar_index + 5, y=prevDayLow,
-            text="PDL: " + str.tostring(prevDayLow, format.mintick),
-            xloc=xloc.bar_index,
-            style=label.style_label_left,
-            color=color.new(color.red, 85),
-            textcolor=color.red,
-            size=size.small
-        )
-        array.push(labelPool, pdlLabel)
-        if array.size(labelPool) > MAX_LEVEL_LABELS
-            label.delete(array.shift(labelPool))
+        if not na(prevDayLow)
+            pdlLabel := label.new(
+                x=bar_index + 5, y=prevDayLow,
+                text="PDL: " + str.tostring(prevDayLow, format.mintick),
+                xloc=xloc.bar_index,
+                style=label.style_label_left,
+                color=color.new(color.red, 85),
+                textcolor=color.red,
+                size=size.small
+            )
+            array.push(labelPool, pdlLabel)
+            if array.size(labelPool) > MAX_LEVEL_LABELS
+                label.delete(array.shift(labelPool))
 
 // ONH/ONL — Overnight High/Low (LVLS-02)
 // Overnight session: 6pm–9:30am ET (time() handles the midnight cross automatically).
@@ -329,7 +330,7 @@ if isRthOpen and barstate.isconfirmed
 var line onhLine = na
 var line onlLine = na
 
-if isRthOpen and barstate.isconfirmed
+if isRthOpen and barstate.isconfirmed and showKeyLevels
     // Freeze moment: draw/redraw ONH/ONL lines once at RTH open
     if not na(onHigh)
         line.delete(onhLine)
@@ -358,36 +359,37 @@ var label onhLabel = na
 var label onlLabel = na
 
 if barstate.islast
-    label.delete(onhLabel)
-    label.delete(onlLabel)
+    if showKeyLevels
+        label.delete(onhLabel)
+        label.delete(onlLabel)
 
-    if not na(onHigh)
-        onhLabel := label.new(
-            x=bar_index + 5, y=onHigh,
-            text="ONH: " + str.tostring(onHigh, format.mintick),
-            xloc=xloc.bar_index,
-            style=label.style_label_left,
-            color=color.new(color.green, 85),
-            textcolor=color.green,
-            size=size.small
-        )
-        array.push(labelPool, onhLabel)
-        if array.size(labelPool) > MAX_LEVEL_LABELS
-            label.delete(array.shift(labelPool))
+        if not na(onHigh)
+            onhLabel := label.new(
+                x=bar_index + 5, y=onHigh,
+                text="ONH: " + str.tostring(onHigh, format.mintick),
+                xloc=xloc.bar_index,
+                style=label.style_label_left,
+                color=color.new(color.green, 85),
+                textcolor=color.green,
+                size=size.small
+            )
+            array.push(labelPool, onhLabel)
+            if array.size(labelPool) > MAX_LEVEL_LABELS
+                label.delete(array.shift(labelPool))
 
-    if not na(onLow)
-        onlLabel := label.new(
-            x=bar_index + 5, y=onLow,
-            text="ONL: " + str.tostring(onLow, format.mintick),
-            xloc=xloc.bar_index,
-            style=label.style_label_left,
-            color=color.new(color.red, 85),
-            textcolor=color.red,
-            size=size.small
-        )
-        array.push(labelPool, onlLabel)
-        if array.size(labelPool) > MAX_LEVEL_LABELS
-            label.delete(array.shift(labelPool))
+        if not na(onLow)
+            onlLabel := label.new(
+                x=bar_index + 5, y=onLow,
+                text="ONL: " + str.tostring(onLow, format.mintick),
+                xloc=xloc.bar_index,
+                style=label.style_label_left,
+                color=color.new(color.red, 85),
+                textcolor=color.red,
+                size=size.small
+            )
+            array.push(labelPool, onlLabel)
+            if array.size(labelPool) > MAX_LEVEL_LABELS
+                label.delete(array.shift(labelPool))
 
 // ── VWAP ──────────────────────────────────────────────────────────────────────
 // RTH-anchored VWAP (LVLS-03): reset accumulation at 9:30am ET, not at Globex 6pm open.
@@ -396,7 +398,8 @@ if barstate.islast
 // plot() is a continuous overlay line; it does NOT consume max_lines_count budget.
 // Phase 2 bias engine implements the ±5-point neutral band logic — not drawn here.
 float vwapValue = ta.vwap(hlc3, isRthOpen)
-plot(vwapValue, color=color.purple, linewidth=2, title="VWAP (RTH)")
+plot(vwapValue, color=color.purple, linewidth=2, title="VWAP (RTH)",
+     display = showKeyLevels ? display.all : display.none)
 
 // ── SESSION SHADING ────────────────────────────────────────────────────────────
 // bgcolor() consumes ZERO drawing object budget (not counted against max_lines_count,
@@ -408,13 +411,13 @@ plot(vwapValue, color=color.purple, linewidth=2, title="VWAP (RTH)")
 // Midday Chop is amber at 68 transparency (more opaque than other sessions at 88–90)
 //   to make it visually prominent as a "no new entry" warning zone (CONTEXT.md locked decision).
 
-bgcolor(inAsia                         ? color.new(color.silver, 92) : na, title="Asia Session")
-bgcolor(inLondon                      ? color.new(color.blue,   85) : na, title="London Session")
-bgcolor(inNYOpen                      ? color.new(color.teal,   88) : na, title="NY Open Drive")
-bgcolor(inLondonNY and not inNYOpen   ? color.new(color.blue,   88) : na, title="London-NY Overlap")
-bgcolor(inMiddayChop                  ? color.new(color.orange, 68) : na, title="Midday Chop (No Entry)")
-bgcolor(inNYAfternoon                 ? color.new(color.purple, 90) : na, title="NY Afternoon")
-bgcolor(inPowerHour                   ? color.new(color.yellow, 85) : na, title="Power Hour")
+bgcolor(showSessionZones and inAsia                         ? color.new(color.silver, 92) : na, title="Asia Session")
+bgcolor(showSessionZones and inLondon                      ? color.new(color.blue,   85) : na, title="London Session")
+bgcolor(showSessionZones and inNYOpen                      ? color.new(color.teal,   88) : na, title="NY Open Drive")
+bgcolor(showSessionZones and inLondonNY and not inNYOpen   ? color.new(color.blue,   88) : na, title="London-NY Overlap")
+bgcolor(showSessionZones and inMiddayChop                  ? color.new(color.orange, 68) : na, title="Midday Chop (No Entry)")
+bgcolor(showSessionZones and inNYAfternoon                 ? color.new(color.purple, 90) : na, title="NY Afternoon")
+bgcolor(showSessionZones and inPowerHour                   ? color.new(color.yellow, 85) : na, title="Power Hour")
 
 // ── SESSION LABELS (one-shot, current day only) ────────────────────────────────
 // One label per session per day — gated on isSessionStart (first bar of each session).
@@ -447,7 +450,7 @@ if isNewTradingDay
     powerHourLabel   := na
 
 // Asia label — fires at 19:00 ET; keeps last 5 across days via FIFO array
-if isAsiaStart
+if isAsiaStart and showSessionZones
     if array.size(asiaLabels) >= 5
         label.delete(array.shift(asiaLabels))
     array.push(asiaLabels, label.new(
@@ -461,7 +464,7 @@ if isAsiaStart
     ))
 
 // London label — fires at 03:00 ET; keeps last 5 across days via FIFO array
-if isLondonStart
+if isLondonStart and showSessionZones
     if array.size(londonLabels) >= 5
         label.delete(array.shift(londonLabels))
     array.push(londonLabels, label.new(
@@ -475,7 +478,7 @@ if isLondonStart
     ))
 
 // London-NY Overlap label — fires at 08:00 ET (first bar of session)
-if isLondonNYStart
+if isLondonNYStart and showSessionZones
     label.delete(londonNYLabel)
     londonNYLabel := label.new(
         x=bar_index, y=high,
@@ -491,7 +494,7 @@ if isLondonNYStart
         label.delete(array.shift(labelPool))
 
 // NY Open Drive label — fires at 09:30 ET
-if isNYOpenStart
+if isNYOpenStart and showSessionZones
     label.delete(nyOpenLabel)
     nyOpenLabel := label.new(
         x=bar_index, y=high,
@@ -507,7 +510,7 @@ if isNYOpenStart
         label.delete(array.shift(labelPool))
 
 // Midday Chop label — fires at 11:00 ET
-if isMiddayChopStart
+if isMiddayChopStart and showSessionZones
     label.delete(middayChopLabel)
     middayChopLabel := label.new(
         x=bar_index, y=high,
@@ -523,7 +526,7 @@ if isMiddayChopStart
         label.delete(array.shift(labelPool))
 
 // NY Afternoon label — fires at 13:30 ET
-if isNYAfternoonStart
+if isNYAfternoonStart and showSessionZones
     label.delete(nyAfternoonLabel)
     nyAfternoonLabel := label.new(
         x=bar_index, y=high,
@@ -539,7 +542,7 @@ if isNYAfternoonStart
         label.delete(array.shift(labelPool))
 
 // Power Hour label — fires at 15:00 ET
-if isPowerHourStart
+if isPowerHourStart and showSessionZones
     label.delete(powerHourLabel)
     powerHourLabel := label.new(
         x=bar_index, y=high,
@@ -633,19 +636,20 @@ if barstate.isconfirmed
             ssrConfStatus  := "PENDING"
             // Draw sweep label at wick extreme (SWEP-04)
             // Bearish sweep = red arrow_down label above bar; bullish = green arrow_up below bar
-            sweepLabelId := label.new(
-                x         = bar_index,
-                y         = sweepExtremePrice,
-                text      = pendingLevelName + " ⚡",
-                xloc      = xloc.bar_index,
-                style     = sweepDirection == "BEARISH" ? label.style_arrowdown : label.style_arrowup,
-                color     = sweepDirection == "BEARISH" ? color.red : color.green,
-                textcolor = color.white,
-                size      = size.normal
-            )
-            array.push(labelPool, sweepLabelId)
-            if array.size(labelPool) > MAX_LEVEL_LABELS
-                label.delete(array.shift(labelPool))
+            if showSweeps
+                sweepLabelId := label.new(
+                    x         = bar_index,
+                    y         = sweepExtremePrice,
+                    text      = pendingLevelName + " ⚡",
+                    xloc      = xloc.bar_index,
+                    style     = sweepDirection == "BEARISH" ? label.style_arrowdown : label.style_arrowup,
+                    color     = sweepDirection == "BEARISH" ? color.red : color.green,
+                    textcolor = color.white,
+                    size      = size.normal
+                )
+                array.push(labelPool, sweepLabelId)
+                if array.size(labelPool) > MAX_LEVEL_LABELS
+                    label.delete(array.shift(labelPool))
         else if pendingBars >= 3
             // No reversal within 3 bars — cancel pending, not a sweep
             pendingSweep := false
@@ -862,38 +866,39 @@ if sweepActive and barstate.isconfirmed
                 bosFired     := true
 
         if bosFired
-            // Draw BOS horizontal line at the broken swing price (BOS-03, CONTEXT.md locked)
-            // extend.right per user decision; linePool FIFO with MAX_BOS_LINES cap
-            // bearish sweep → bullish BOS; bullish sweep → bearish BOS
-            bosLine = line.new(
-                x1     = bar_index,
-                y1     = bosPrice,
-                x2     = bar_index + 1,
-                y2     = bosPrice,
-                extend = extend.right,
-                style  = line.style_solid,
-                color  = sweepDirection == "BEARISH" ? color.green : color.red,
-                width  = 2
-            )
-            array.push(linePool, bosLine)
-            if array.size(linePool) > MAX_BOS_LINES
-                line.delete(array.shift(linePool))
+            if showBOS
+                // Draw BOS horizontal line at the broken swing price (BOS-03, CONTEXT.md locked)
+                // extend.right per user decision; linePool FIFO with MAX_BOS_LINES cap
+                // bearish sweep → bullish BOS; bullish sweep → bearish BOS
+                bosLine = line.new(
+                    x1     = bar_index,
+                    y1     = bosPrice,
+                    x2     = bar_index + 1,
+                    y2     = bosPrice,
+                    extend = extend.right,
+                    style  = line.style_solid,
+                    color  = sweepDirection == "BEARISH" ? color.green : color.red,
+                    width  = 2
+                )
+                array.push(linePool, bosLine)
+                if array.size(linePool) > MAX_BOS_LINES
+                    line.delete(array.shift(linePool))
 
-            // Draw BOS arrow label at the BOS candle (BOS-03)
-            // Text and style per CONTEXT.md locked decision
-            bosLabel = label.new(
-                x         = bar_index,
-                y         = sweepDirection == "BEARISH" ? low : high,
-                text      = sweepDirection == "BEARISH" ? "BOS ↑" : "BOS ↓",
-                xloc      = xloc.bar_index,
-                style     = sweepDirection == "BEARISH" ? label.style_arrowup : label.style_arrowdown,
-                color     = sweepDirection == "BEARISH" ? color.green : color.red,
-                textcolor = color.white,
-                size      = size.normal
-            )
-            array.push(labelPool, bosLabel)
-            if array.size(labelPool) > MAX_LEVEL_LABELS
-                label.delete(array.shift(labelPool))
+                // Draw BOS arrow label at the BOS candle (BOS-03)
+                // Text and style per CONTEXT.md locked decision
+                bosLabel = label.new(
+                    x         = bar_index,
+                    y         = sweepDirection == "BEARISH" ? low : high,
+                    text      = sweepDirection == "BEARISH" ? "BOS ↑" : "BOS ↓",
+                    xloc      = xloc.bar_index,
+                    style     = sweepDirection == "BEARISH" ? label.style_arrowup : label.style_arrowdown,
+                    color     = sweepDirection == "BEARISH" ? color.green : color.red,
+                    textcolor = color.white,
+                    size      = size.normal
+                )
+                array.push(labelPool, bosLabel)
+                if array.size(labelPool) > MAX_LEVEL_LABELS
+                    label.delete(array.shift(labelPool))
 
             // Advance state machine: sweep resolved, reset sweep vars
             // Preserve for Phase 4 (must be before := na below — Research.md Pattern 1)
@@ -986,46 +991,47 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
             color fillColor   = zoneSweepDirection == "BEARISH" ? color.new(color.green, 80) : color.new(color.red, 80)
             color borderColor = zoneSweepDirection == "BEARISH" ? color.green : color.red
 
-            // Draw FVG box (ZONE-02): semi-transparent fill, solid border, inline "FVG" label
-            box fvgBox = box.new(
-                left         = fvgLeftBar,
-                top          = fvgTop,
-                right        = bosBar,
-                bottom       = fvgBottom,
-                border_color = borderColor,
-                border_width = 1,
-                border_style = line.style_solid,
-                extend       = extend.none,
-                xloc         = xloc.bar_index,
-                bgcolor      = fillColor,
-                text         = "FVG",
-                text_size    = size.small,
-                text_color   = color.white,
-                text_halign  = text.align_center,
-                text_valign  = text.align_center
-            )
-            array.push(boxPool, fvgBox)
-            if fvgCount == 0   // only track the FIRST FVG found (primary zone for Phase 5)
-                lastFvgBox := fvgBox
-            if array.size(boxPool) > MAX_BOX_OBJECTS
-                box.delete(array.shift(boxPool))
+            if showFVG
+                // Draw FVG box (ZONE-02): semi-transparent fill, solid border, inline "FVG" label
+                box fvgBox = box.new(
+                    left         = fvgLeftBar,
+                    top          = fvgTop,
+                    right        = bosBar,
+                    bottom       = fvgBottom,
+                    border_color = borderColor,
+                    border_width = 1,
+                    border_style = line.style_solid,
+                    extend       = extend.none,
+                    xloc         = xloc.bar_index,
+                    bgcolor      = fillColor,
+                    text         = "FVG",
+                    text_size    = size.small,
+                    text_color   = color.white,
+                    text_halign  = text.align_center,
+                    text_valign  = text.align_center
+                )
+                array.push(boxPool, fvgBox)
+                if fvgCount == 0   // only track the FIRST FVG found (primary zone for Phase 5)
+                    lastFvgBox := fvgBox
+                if array.size(boxPool) > MAX_BOX_OBJECTS
+                    box.delete(array.shift(boxPool))
 
-            // Draw dashed midpoint line (ZONE-02): white dashed horizontal line through center
-            line fvgMidLine = line.new(
-                x1    = fvgLeftBar,
-                y1    = fvgMid,
-                x2    = bosBar,
-                y2    = fvgMid,
-                xloc  = xloc.bar_index,
-                style = line.style_dashed,
-                color = color.white,
-                width = 1
-            )
-            array.push(linePool, fvgMidLine)
-            if array.size(linePool) > MAX_ZONE_LINES
-                line.delete(array.shift(linePool))
+                // Draw dashed midpoint line (ZONE-02): white dashed horizontal line through center
+                line fvgMidLine = line.new(
+                    x1    = fvgLeftBar,
+                    y1    = fvgMid,
+                    x2    = bosBar,
+                    y2    = fvgMid,
+                    xloc  = xloc.bar_index,
+                    style = line.style_dashed,
+                    color = color.white,
+                    width = 1
+                )
+                array.push(linePool, fvgMidLine)
+                if array.size(linePool) > MAX_ZONE_LINES
+                    line.delete(array.shift(linePool))
 
-            // Update accumulators
+            // Update accumulators (run unconditionally regardless of showFVG)
             fvgCount     += 1
             fvgUnionHigh := na(fvgUnionHigh) ? fvgTop    : math.max(fvgUnionHigh, fvgTop)
             fvgUnionLow  := na(fvgUnionLow)  ? fvgBottom : math.min(fvgUnionLow, fvgBottom)
@@ -1066,43 +1072,44 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
         color obFill    = zoneSweepDirection == "BEARISH" ? color.new(color.green, 80) : color.new(color.red, 80)
         color obBorder  = zoneSweepDirection == "BEARISH" ? color.green : color.red
 
-        // Draw OB box (ZONE-04): same style as FVG but text = "OB"
-        box obBox = box.new(
-            left         = obLeftBar,
-            top          = obTop,
-            right        = bosBar,
-            bottom       = obBottom,
-            border_color = obBorder,
-            border_width = 1,
-            border_style = line.style_solid,
-            extend       = extend.none,
-            xloc         = xloc.bar_index,
-            bgcolor      = obFill,
-            text         = "OB",
-            text_size    = size.small,
-            text_color   = color.white,
-            text_halign  = text.align_center,
-            text_valign  = text.align_center
-        )
-        array.push(boxPool, obBox)
-        lastObBox := obBox
-        if array.size(boxPool) > MAX_BOX_OBJECTS
-            box.delete(array.shift(boxPool))
+        if showOB
+            // Draw OB box (ZONE-04): same style as FVG but text = "OB"
+            box obBox = box.new(
+                left         = obLeftBar,
+                top          = obTop,
+                right        = bosBar,
+                bottom       = obBottom,
+                border_color = obBorder,
+                border_width = 1,
+                border_style = line.style_solid,
+                extend       = extend.none,
+                xloc         = xloc.bar_index,
+                bgcolor      = obFill,
+                text         = "OB",
+                text_size    = size.small,
+                text_color   = color.white,
+                text_halign  = text.align_center,
+                text_valign  = text.align_center
+            )
+            array.push(boxPool, obBox)
+            lastObBox := obBox
+            if array.size(boxPool) > MAX_BOX_OBJECTS
+                box.delete(array.shift(boxPool))
 
-        // Dashed midpoint line for OB
-        line obMidLine = line.new(
-            x1    = obLeftBar,
-            y1    = obMid,
-            x2    = bosBar,
-            y2    = obMid,
-            xloc  = xloc.bar_index,
-            style = line.style_dashed,
-            color = color.white,
-            width = 1
-        )
-        array.push(linePool, obMidLine)
-        if array.size(linePool) > MAX_ZONE_LINES
-            line.delete(array.shift(linePool))
+            // Dashed midpoint line for OB
+            line obMidLine = line.new(
+                x1    = obLeftBar,
+                y1    = obMid,
+                x2    = bosBar,
+                y2    = obMid,
+                xloc  = xloc.bar_index,
+                style = line.style_dashed,
+                color = color.white,
+                width = 1
+            )
+            array.push(linePool, obMidLine)
+            if array.size(linePool) > MAX_ZONE_LINES
+                line.delete(array.shift(linePool))
 
     // ── ZONE RESULT + PHASE 5 STATE ──────────────────────────────────────────
     bool anyZoneFound = (fvgCount > 0) or obFound
@@ -1323,80 +1330,91 @@ var table biasTable = table.new(
 )
 
 if barstate.islast
-    // Pre-compute cell colors — avoids repeating ternary logic inline
-    color bgBull  = color.new(color.green,  20)
-    color bgBear  = color.new(color.red,    20)
-    color bgNeut  = color.new(color.gray,   40)
-    color bgAmber = color.new(color.orange, 68)   // matches Midday Chop (CONTEXT.md locked)
-    color bgBlue  = color.new(color.blue,   30)   // LOW volatility
+    if showBiasPanel
+        // Pre-compute cell colors — avoids repeating ternary logic inline
+        color bgBull  = color.new(color.green,  20)
+        color bgBear  = color.new(color.red,    20)
+        color bgNeut  = color.new(color.gray,   40)
+        color bgAmber = color.new(color.orange, 68)   // matches Midday Chop (CONTEXT.md locked)
+        color bgBlue  = color.new(color.blue,   30)   // LOW volatility
 
-    color overallColor = overallBias == "BULLISH" ? bgBull : overallBias == "BEARISH" ? bgBear : bgNeut
-    color bias4hColor  = bias4h == "BULLISH" ? bgBull : bias4h == "BEARISH" ? bgBear : bgNeut
-    color bos1hColor   = bos1h == "BULLISH" ? bgBull : bos1h == "BEARISH" ? bgBear : bgNeut
-    color vwapColor    = vwapBias == "BULLISH" ? bgBull : vwapBias == "BEARISH" ? bgBear : bgNeut
-    color voltColor    = voltRegime == "HIGH" ? bgBear : voltRegime == "LOW" ? bgBlue : bgNeut
+        color overallColor = overallBias == "BULLISH" ? bgBull : overallBias == "BEARISH" ? bgBear : bgNeut
+        color bias4hColor  = bias4h == "BULLISH" ? bgBull : bias4h == "BEARISH" ? bgBear : bgNeut
+        color bos1hColor   = bos1h == "BULLISH" ? bgBull : bos1h == "BEARISH" ? bgBear : bgNeut
+        color vwapColor    = vwapBias == "BULLISH" ? bgBull : vwapBias == "BEARISH" ? bgBear : bgNeut
+        color voltColor    = voltRegime == "HIGH" ? bgBear : voltRegime == "LOW" ? bgBlue : bgNeut
 
-    // Row 0: Header
-    table.cell(biasTable, 0, 0, "SSR BIAS",
-        text_color = color.white, text_size = size.small,
-        bgcolor = color.new(color.gray, 50))
-    table.cell(biasTable, 1, 0, "",
-        bgcolor = color.new(color.gray, 50))
-
-    // Row 1: Overall Bias (BIAS-05 — primary go/no-go signal)
-    table.cell(biasTable, 0, 1, "Overall",
-        text_color = color.white, text_size = size.small,
-        bgcolor = color.new(color.gray, 60))
-    table.cell(biasTable, 1, 1, overallBias,
-        text_color = color.white, text_size = size.small,
-        bgcolor = overallColor)
-
-    // Row 2: 4H Structural Bias (BIAS-01)
-    table.cell(biasTable, 0, 2, "4H Bias",
-        text_color = color.white, text_size = size.small,
-        bgcolor = color.new(color.gray, 60))
-    table.cell(biasTable, 1, 2, bias4h,
-        text_color = color.white, text_size = size.small,
-        bgcolor = bias4hColor)
-
-    // Row 3: 1H BOS Direction (BIAS-02)
-    table.cell(biasTable, 0, 3, "1H BOS",
-        text_color = color.white, text_size = size.small,
-        bgcolor = color.new(color.gray, 60))
-    table.cell(biasTable, 1, 3, bos1h,
-        text_color = color.white, text_size = size.small,
-        bgcolor = bos1hColor)
-
-    // Row 4: VWAP Bias (BIAS-03)
-    table.cell(biasTable, 0, 4, "VWAP",
-        text_color = color.white, text_size = size.small,
-        bgcolor = color.new(color.gray, 60))
-    table.cell(biasTable, 1, 4, vwapBias,
-        text_color = color.white, text_size = size.small,
-        bgcolor = vwapColor)
-
-    // Row 5: Volatility Regime (VOLT-03)
-    table.cell(biasTable, 0, 5, "Volatility",
-        text_color = color.white, text_size = size.small,
-        bgcolor = color.new(color.gray, 60))
-    table.cell(biasTable, 1, 5, voltRegime,
-        text_color = color.white, text_size = size.small,
-        bgcolor = voltColor)
-
-    // Row 6: Conflict row (BIAS-04) — BOTH branches must be written to prevent ghost cells.
-    // Anti-pattern: only writing the true branch leaves amber cells visible after conflict resolves.
-    if conflictFlag
-        table.cell(biasTable, 0, 6, "CONFLICT",
+        // Row 0: Header
+        table.cell(biasTable, 0, 0, "SSR BIAS",
             text_color = color.white, text_size = size.small,
-            bgcolor = bgAmber)
-        table.cell(biasTable, 1, 6, "4H vs 1H",
+            bgcolor = color.new(color.gray, 50))
+        table.cell(biasTable, 1, 0, "",
+            bgcolor = color.new(color.gray, 50))
+
+        // Row 1: Overall Bias (BIAS-05 — primary go/no-go signal)
+        table.cell(biasTable, 0, 1, "Overall",
             text_color = color.white, text_size = size.small,
-            bgcolor = bgAmber)
+            bgcolor = color.new(color.gray, 60))
+        table.cell(biasTable, 1, 1, overallBias,
+            text_color = color.white, text_size = size.small,
+            bgcolor = overallColor)
+
+        // Row 2: 4H Structural Bias (BIAS-01)
+        table.cell(biasTable, 0, 2, "4H Bias",
+            text_color = color.white, text_size = size.small,
+            bgcolor = color.new(color.gray, 60))
+        table.cell(biasTable, 1, 2, bias4h,
+            text_color = color.white, text_size = size.small,
+            bgcolor = bias4hColor)
+
+        // Row 3: 1H BOS Direction (BIAS-02)
+        table.cell(biasTable, 0, 3, "1H BOS",
+            text_color = color.white, text_size = size.small,
+            bgcolor = color.new(color.gray, 60))
+        table.cell(biasTable, 1, 3, bos1h,
+            text_color = color.white, text_size = size.small,
+            bgcolor = bos1hColor)
+
+        // Row 4: VWAP Bias (BIAS-03)
+        table.cell(biasTable, 0, 4, "VWAP",
+            text_color = color.white, text_size = size.small,
+            bgcolor = color.new(color.gray, 60))
+        table.cell(biasTable, 1, 4, vwapBias,
+            text_color = color.white, text_size = size.small,
+            bgcolor = vwapColor)
+
+        // Row 5: Volatility Regime (VOLT-03)
+        table.cell(biasTable, 0, 5, "Volatility",
+            text_color = color.white, text_size = size.small,
+            bgcolor = color.new(color.gray, 60))
+        table.cell(biasTable, 1, 5, voltRegime,
+            text_color = color.white, text_size = size.small,
+            bgcolor = voltColor)
+
+        // Row 6: Conflict row (BIAS-04) — BOTH branches must be written to prevent ghost cells.
+        // Anti-pattern: only writing the true branch leaves amber cells visible after conflict resolves.
+        if conflictFlag
+            table.cell(biasTable, 0, 6, "CONFLICT",
+                text_color = color.white, text_size = size.small,
+                bgcolor = bgAmber)
+            table.cell(biasTable, 1, 6, "4H vs 1H",
+                text_color = color.white, text_size = size.small,
+                bgcolor = bgAmber)
+        else
+            table.cell(biasTable, 0, 6, "",
+                bgcolor = color.new(color.black, 100))
+            table.cell(biasTable, 1, 6, "",
+                bgcolor = color.new(color.black, 100))
     else
-        table.cell(biasTable, 0, 6, "",
-            bgcolor = color.new(color.black, 100))
-        table.cell(biasTable, 1, 6, "",
-            bgcolor = color.new(color.black, 100))
+        table.delete(biasTable)
+        biasTable := table.new(
+            position.bottom_right, 2, 7,
+            bgcolor      = color.new(color.black, 20),
+            border_color = color.new(color.gray, 40),
+            border_width = 1,
+            frame_color  = color.new(color.gray, 40),
+            frame_width  = 1
+        )
 
 // ── SSR STATUS PANEL ──────────────────────────────────────────────────────────
 // SSRP-01 through SSRP-04: Four-phase pipeline tracker panel in top-right corner.
@@ -1415,61 +1433,72 @@ var table ssrTable = table.new(
 )
 
 if barstate.islast
-    // Pre-compute status colors (matches biasTable palette for visual consistency)
-    color bgPending   = color.new(color.gray,   40)   // PENDING — neutral gray
-    color bgActive    = color.new(color.orange, 68)   // ACTIVE  — amber (Midday Chop match)
-    color bgConfirmed = color.new(color.green,  20)   // CONFIRMED — green
-    color bgInvalid   = color.new(color.red,    20)   // INVALID  — red
-    color bgHeader    = color.new(color.gray,   50)   // header row background
-    color bgLabel     = color.new(color.gray,   60)   // phase name column background
+    if showSsrPanel
+        // Pre-compute status colors (matches biasTable palette for visual consistency)
+        color bgPending   = color.new(color.gray,   40)   // PENDING — neutral gray
+        color bgActive    = color.new(color.orange, 68)   // ACTIVE  — amber (Midday Chop match)
+        color bgConfirmed = color.new(color.green,  20)   // CONFIRMED — green
+        color bgInvalid   = color.new(color.red,    20)   // INVALID  — red
+        color bgHeader    = color.new(color.gray,   50)   // header row background
+        color bgLabel     = color.new(color.gray,   60)   // phase name column background
 
-    // Inline status → bgcolor helper (ternary covers all 4 states — no ghost cells)
-    // Applied identically in all 4 status cells below.
+        // Inline status → bgcolor helper (ternary covers all 4 states — no ghost cells)
+        // Applied identically in all 4 status cells below.
 
-    // Row 0: Header — both cells always written (CRITICAL: write both to avoid ghost cells)
-    table.cell(ssrTable, 0, 0, "SSR STATUS",
-        text_color = color.white, text_size = size.small,
-        bgcolor    = bgHeader)
-    table.cell(ssrTable, 1, 0, "",
-        bgcolor = bgHeader)
+        // Row 0: Header — both cells always written (CRITICAL: write both to avoid ghost cells)
+        table.cell(ssrTable, 0, 0, "SSR STATUS",
+            text_color = color.white, text_size = size.small,
+            bgcolor    = bgHeader)
+        table.cell(ssrTable, 1, 0, "",
+            bgcolor = bgHeader)
 
-    // Row 1: Sweep phase
-    table.cell(ssrTable, 0, 1, "Sweep",
-        text_color = color.white, text_size = size.small,
-        bgcolor    = bgLabel)
-    table.cell(ssrTable, 1, 1, ssrSweepStatus,
-        text_color = color.white, text_size = size.small,
-        bgcolor    = ssrSweepStatus == "CONFIRMED" ? bgConfirmed :
-                     ssrSweepStatus == "INVALID"   ? bgInvalid   :
-                     ssrSweepStatus == "ACTIVE"    ? bgActive    : bgPending)
+        // Row 1: Sweep phase
+        table.cell(ssrTable, 0, 1, "Sweep",
+            text_color = color.white, text_size = size.small,
+            bgcolor    = bgLabel)
+        table.cell(ssrTable, 1, 1, ssrSweepStatus,
+            text_color = color.white, text_size = size.small,
+            bgcolor    = ssrSweepStatus == "CONFIRMED" ? bgConfirmed :
+                         ssrSweepStatus == "INVALID"   ? bgInvalid   :
+                         ssrSweepStatus == "ACTIVE"    ? bgActive    : bgPending)
 
-    // Row 2: BOS phase
-    table.cell(ssrTable, 0, 2, "BOS",
-        text_color = color.white, text_size = size.small,
-        bgcolor    = bgLabel)
-    table.cell(ssrTable, 1, 2, ssrBosStatus,
-        text_color = color.white, text_size = size.small,
-        bgcolor    = ssrBosStatus == "CONFIRMED" ? bgConfirmed :
-                     ssrBosStatus == "INVALID"   ? bgInvalid   :
-                     ssrBosStatus == "ACTIVE"    ? bgActive    : bgPending)
+        // Row 2: BOS phase
+        table.cell(ssrTable, 0, 2, "BOS",
+            text_color = color.white, text_size = size.small,
+            bgcolor    = bgLabel)
+        table.cell(ssrTable, 1, 2, ssrBosStatus,
+            text_color = color.white, text_size = size.small,
+            bgcolor    = ssrBosStatus == "CONFIRMED" ? bgConfirmed :
+                         ssrBosStatus == "INVALID"   ? bgInvalid   :
+                         ssrBosStatus == "ACTIVE"    ? bgActive    : bgPending)
 
-    // Row 3: Zone phase
-    table.cell(ssrTable, 0, 3, "Zone",
-        text_color = color.white, text_size = size.small,
-        bgcolor    = bgLabel)
-    table.cell(ssrTable, 1, 3, ssrZoneStatus,
-        text_color = color.white, text_size = size.small,
-        bgcolor    = ssrZoneStatus == "CONFIRMED" ? bgConfirmed :
-                     ssrZoneStatus == "INVALID"   ? bgInvalid   :
-                     ssrZoneStatus == "ACTIVE"    ? bgActive    : bgPending)
+        // Row 3: Zone phase
+        table.cell(ssrTable, 0, 3, "Zone",
+            text_color = color.white, text_size = size.small,
+            bgcolor    = bgLabel)
+        table.cell(ssrTable, 1, 3, ssrZoneStatus,
+            text_color = color.white, text_size = size.small,
+            bgcolor    = ssrZoneStatus == "CONFIRMED" ? bgConfirmed :
+                         ssrZoneStatus == "INVALID"   ? bgInvalid   :
+                         ssrZoneStatus == "ACTIVE"    ? bgActive    : bgPending)
 
-    // Row 4: Confluence phase
-    table.cell(ssrTable, 0, 4, "Confluence",
-        text_color = color.white, text_size = size.small,
-        bgcolor    = bgLabel)
-    table.cell(ssrTable, 1, 4, ssrConfStatus,
-        text_color = color.white, text_size = size.small,
-        bgcolor    = ssrConfStatus == "CONFIRMED" ? bgConfirmed :
-                     ssrConfStatus == "INVALID"   ? bgInvalid   :
-                     ssrConfStatus == "ACTIVE"    ? bgActive    : bgPending)
+        // Row 4: Confluence phase
+        table.cell(ssrTable, 0, 4, "Confluence",
+            text_color = color.white, text_size = size.small,
+            bgcolor    = bgLabel)
+        table.cell(ssrTable, 1, 4, ssrConfStatus,
+            text_color = color.white, text_size = size.small,
+            bgcolor    = ssrConfStatus == "CONFIRMED" ? bgConfirmed :
+                         ssrConfStatus == "INVALID"   ? bgInvalid   :
+                         ssrConfStatus == "ACTIVE"    ? bgActive    : bgPending)
+    else
+        table.delete(ssrTable)
+        ssrTable := table.new(
+            position.top_right, 2, 5,
+            bgcolor      = color.new(color.black, 20),
+            border_color = color.new(color.gray,  40),
+            border_width = 1,
+            frame_color  = color.new(color.gray,  40),
+            frame_width  = 1
+        )
 // ─────────────────────────────────────────────────────────────────────────────
