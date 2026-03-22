@@ -9,6 +9,24 @@ indicator(
     max_bars_back    = 500
 )
 
+// ── TOGGLE INPUTS ─────────────────────────────────────────────────────────────
+// FNDN-04: Per-component on/off toggles. 4 groups × 8 total inputs.
+// Group string constants — must be exact strings; typo creates a duplicate section.
+string GRP_LEVELS  = "● Key Levels"
+string GRP_SESS    = "● Session Zones"
+string GRP_DETECT  = "● Detection"
+string GRP_PANELS  = "● Panels"
+
+bool showKeyLevels    = input.bool(true, "Key Levels (PDH/PDL/ONH/ONL/VWAP)", group = GRP_LEVELS)
+bool showSessionZones = input.bool(true, "Session Zones",                       group = GRP_SESS)
+bool showSweeps       = input.bool(true, "Sweep Markers",                       group = GRP_DETECT)
+bool showBOS          = input.bool(true, "BOS Lines & Arrows",                  group = GRP_DETECT)
+bool showFVG          = input.bool(true, "FVG Boxes",                           group = GRP_DETECT)
+bool showOB           = input.bool(true, "OB Boxes",                            group = GRP_DETECT)
+bool showBiasPanel    = input.bool(true, "HTF Bias Panel",                      group = GRP_PANELS)
+bool showSsrPanel     = input.bool(true, "SSR Panel",                           group = GRP_PANELS)
+// ─────────────────────────────────────────────────────────────────────────────
+
 // ── DRAWING POOLS ─────────────────────────────────────────────────────────────
 // Shared FIFO drawing pools — all phases push drawing IDs into these arrays.
 // Phase 3: BOS lines + sweep labels → linePool, labelPool
@@ -536,6 +554,15 @@ if isPowerHourStart
     if array.size(labelPool) > MAX_LEVEL_LABELS
         label.delete(array.shift(labelPool))
 
+// ── CONFLUENCE STATE ─────────────────────────────────────────────────────────
+// Phase 5: SSR panel state strings — four-phase pipeline tracker.
+// Declared here (before sweep detection) because sweep sets ssrSweepStatus := "ACTIVE".
+var string ssrSweepStatus = "PENDING"
+var string ssrBosStatus   = "PENDING"
+var string ssrZoneStatus  = "PENDING"
+var string ssrConfStatus  = "PENDING"
+// ─────────────────────────────────────────────────────────────────────────────
+
 // ── SWEEP DETECTION ────────────────────────────────────────────────────────────
 // SWEP-01/02/03/04: Detect wick-through-level with 1-3 candle close-back-through reversal.
 // State machine: IDLE → PENDING (wick crossed, no reversal yet) → ACTIVE (confirmed sweep)
@@ -564,6 +591,7 @@ var int    bosBar       = na      // bar_index of BOS confirmation candle
 // Must be declared here; assigned in the bosFired block BEFORE sweep vars are cleared.
 var int    zoneSearchFromBar  = na   // preserved sweep bar for Phase 4 left-edge scan boundary
 var string zoneSweepDirection = na   // preserved sweep direction for Phase 4 zone type selection
+var float  fibSweepExtreme    = na   // Phase 5: sweep wick preserved before sweepExtremePrice := na
 
 // Pending-reversal window state (SWEP-02: 1-3 candle reversal window)
 var bool   pendingSweep      = false
@@ -897,7 +925,6 @@ var int MAX_ZONE_LINES = 20   // midpoint dashed lines; shares linePool, separat
 var float  obTop    = na
 var float  obBottom = na
 var bool   obFound  = false
-var float  fibSweepExtreme = na   // Phase 5: sweep wick preserved before sweepExtremePrice := na
 var box    lastFvgBox  = na   // Phase 5: reference to last drawn FVG box for border mutation
 var box    lastObBox   = na   // Phase 5: reference to last drawn OB box for border mutation
 
@@ -909,15 +936,6 @@ var float  zoneLow      = na      // union min bottom across all found zones
 var float  zoneMidpoint = na      // midpoint of primary zone (first FVG, or OB if no FVG)
 var bool   fvgActive    = false   // true if at least one FVG was found
 var bool   obActive     = false   // true if OB was found
-// ─────────────────────────────────────────────────────────────────────────────
-
-// ── CONFLUENCE STATE ─────────────────────────────────────────────────────────
-// Phase 5: SSR panel state strings — four-phase pipeline tracker.
-// Initialized to PENDING; updated atomically on bosConfirmed bar and on reset events.
-var string ssrSweepStatus = "PENDING"
-var string ssrBosStatus   = "PENDING"
-var string ssrZoneStatus  = "PENDING"
-var string ssrConfStatus  = "PENDING"
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── ZONE SCAN ────────────────────────────────────────────────────────────────
