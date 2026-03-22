@@ -68,10 +68,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Confluence
 
-- [ ] **CONF-01**: Zone checked for VWAP proximity (within 5 points of zone)
-- [ ] **CONF-02**: Zone checked for alignment with 50-79% Fibonacci retracement of the impulse leg (sweep extreme to BOS level)
-- [ ] **CONF-03**: Zone checked for overlap with 15M or 1H order block
-- [ ] **CONF-04**: Confluence count displayed; setup marked valid only when count >= 1
+- [x] **CONF-01**: Zone checked for VWAP proximity (within 5 points of zone)
+- [x] **CONF-02**: Zone checked for alignment with 50-79% Fibonacci retracement of the impulse leg (sweep extreme to BOS level)
+- [x] **CONF-03**: Zone checked for overlap with 15M or 1H order block
+- [x] **CONF-04**: Confluence count displayed; setup marked valid only when count >= 1
 
 ### SSR Status Panel
 
@@ -165,10 +165,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ZONE-03 | Phase 4 | Complete |
 | ZONE-04 | Phase 4 | Complete |
 | ZONE-05 | Phase 4 | Complete |
-| CONF-01 | Phase 5 | Pending |
-| CONF-02 | Phase 5 | Pending |
-| CONF-03 | Phase 5 | Pending |
-| CONF-04 | Phase 5 | Pending |
+| CONF-01 | Phase 5 | Complete |
+| CONF-02 | Phase 5 | Complete |
+| CONF-03 | Phase 5 | Complete |
+| CONF-04 | Phase 5 | Complete |
 | SSRP-01 | Phase 5 | Pending |
 | SSRP-02 | Phase 5 | Pending |
 | SSRP-03 | Phase 5 | Pending |
