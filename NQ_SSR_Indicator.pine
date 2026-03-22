@@ -42,9 +42,9 @@ var int DRAWING_LOOKBACK = 100  // configurable cleanup depth; tuned in Phase 4
 // Phase 2 expansion: 1H tuple adds htf1h_atr, htf1h_atrAvg (volatility regime), htf1h_ph, htf1h_pl.
 // ta.sma(ta.atr(14), 480) = 20-day ATR average in 1H context (24 bars/day × 20 days = 480 bars).
 // Computed inside security() so it counts 20 1H days, not 20 chart-TF bars.
-[htf1h_high, htf1h_low, htf1h_close, htf1h_atr, htf1h_atrAvg, htf1h_ph, htf1h_pl] = request.security(
+[htf1h_high, htf1h_low, htf1h_close, htf1h_open, htf1h_atr, htf1h_atrAvg, htf1h_ph, htf1h_pl] = request.security(
     syminfo.tickerid, "60",
-    [high, low, close,
+    [high, low, close, open,
     ta.atr(14),
     ta.sma(ta.atr(14), 480),
     ta.pivothigh(high, 2, 2),
@@ -862,6 +862,7 @@ if sweepActive and barstate.isconfirmed
             // Preserve for Phase 4 (must be before := na below — Research.md Pattern 1)
             zoneSearchFromBar  := sweepCandleBar
             zoneSweepDirection := sweepDirection
+            fibSweepExtreme    := sweepExtremePrice   // Phase 5: preserve before sweepExtremePrice := na
             // sweepActive → false; bosConfirmed stays true for Phase 4 to read THIS bar
             sweepActive       := false
             sweepDirection    := na   // preserve bosPrice/bosBar for Phase 4
@@ -887,6 +888,7 @@ var int MAX_ZONE_LINES = 20   // midpoint dashed lines; shares linePool, separat
 var float  obTop    = na
 var float  obBottom = na
 var bool   obFound  = false
+var float  fibSweepExtreme = na   // Phase 5: sweep wick preserved before sweepExtremePrice := na
 
 // Phase 5 exposure variables
 var bool   zoneActive   = false   // true when >= 1 zone found for current setup
@@ -911,83 +913,84 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
     float fvgPrimaryMid = na   // midpoint of first FVG found (for zoneMidpoint)
 
     int rangeLen = bosBar - zoneSearchFromBar   // number of bars in sweep-to-BOS span
+    // Extend lookback to 10 bars minimum so short/same-bar sweep+BOS setups still
+    // produce zones. FVG and OB box left edges use the actual candle bar position
+    // (not zoneSearchFromBar) so boxes render correctly when i > rangeLen.
+    int effectiveLookback = math.max(rangeLen, 10)
 
     // ── FVG SCAN ─────────────────────────────────────────────────────────────
     // Bullish FVG: bearish sweep direction → bullish BOS
     // Bearish FVG: bullish sweep direction → bearish BOS
     // Candle indexing: i=0 → bosBar; i+2 → oldest of 3-candle group
-    // Need at least 3 bars in range; loop from i=0 to rangeLen-2
 
-    if rangeLen >= 2
-        for i = 0 to rangeLen - 2
-            float fvgTop    = na
-            float fvgBottom = na
-            bool  fvgFound  = false
+    for i = 0 to effectiveLookback - 2
+        float fvgTop    = na
+        float fvgBottom = na
+        bool  fvgFound  = false
 
-            if zoneSweepDirection == "BEARISH"   // bullish BOS → look for bullish FVG
-                if low[i] > high[i + 2]
-                    fvgTop    := low[i]
-                    fvgBottom := high[i + 2]
-                    fvgFound  := true
+        if zoneSweepDirection == "BEARISH"   // bullish BOS → look for bullish FVG
+            if low[i] > high[i + 2]
+                fvgTop    := low[i]
+                fvgBottom := high[i + 2]
+                fvgFound  := true
 
-            if zoneSweepDirection == "BULLISH"   // bearish BOS → look for bearish FVG
-                if high[i] < low[i + 2]
-                    fvgTop    := low[i + 2]
-                    fvgBottom := high[i]
-                    fvgFound  := true
+        if zoneSweepDirection == "BULLISH"   // bearish BOS → look for bearish FVG
+            if high[i] < low[i + 2]
+                fvgTop    := low[i + 2]
+                fvgBottom := high[i]
+                fvgFound  := true
 
-            if fvgFound
-                // Box left edge = sweep candle bar (CONTEXT.md locked geometry).
-                // fvgTop/fvgBottom are from i/i+2 offsets above — only horizontal
-                // position uses zoneSearchFromBar, not the price level computation.
-                int   fvgLeftBar  = zoneSearchFromBar
-                float fvgMid      = math.avg(fvgTop, fvgBottom)
-                color fillColor   = zoneSweepDirection == "BEARISH" ? color.new(color.green, 80) : color.new(color.red, 80)
-                color borderColor = zoneSweepDirection == "BEARISH" ? color.green : color.red
+        if fvgFound
+            // Left edge = oldest candle of the 3-candle FVG group (bar_index - i - 2).
+            // This correctly positions the box even when i > rangeLen.
+            int   fvgLeftBar  = bar_index - i - 2
+            float fvgMid      = math.avg(fvgTop, fvgBottom)
+            color fillColor   = zoneSweepDirection == "BEARISH" ? color.new(color.green, 80) : color.new(color.red, 80)
+            color borderColor = zoneSweepDirection == "BEARISH" ? color.green : color.red
 
-                // Draw FVG box (ZONE-02): semi-transparent fill, solid border, inline "FVG" label
-                box fvgBox = box.new(
-                    left         = fvgLeftBar,
-                    top          = fvgTop,
-                    right        = bosBar,
-                    bottom       = fvgBottom,
-                    border_color = borderColor,
-                    border_width = 1,
-                    border_style = line.style_solid,
-                    extend       = extend.none,
-                    xloc         = xloc.bar_index,
-                    bgcolor      = fillColor,
-                    text         = "FVG",
-                    text_size    = size.small,
-                    text_color   = color.white,
-                    text_halign  = text.align_center,
-                    text_valign  = text.align_center
-                )
-                array.push(boxPool, fvgBox)
-                if array.size(boxPool) > MAX_BOX_OBJECTS
-                    box.delete(array.shift(boxPool))
+            // Draw FVG box (ZONE-02): semi-transparent fill, solid border, inline "FVG" label
+            box fvgBox = box.new(
+                left         = fvgLeftBar,
+                top          = fvgTop,
+                right        = bosBar,
+                bottom       = fvgBottom,
+                border_color = borderColor,
+                border_width = 1,
+                border_style = line.style_solid,
+                extend       = extend.none,
+                xloc         = xloc.bar_index,
+                bgcolor      = fillColor,
+                text         = "FVG",
+                text_size    = size.small,
+                text_color   = color.white,
+                text_halign  = text.align_center,
+                text_valign  = text.align_center
+            )
+            array.push(boxPool, fvgBox)
+            if array.size(boxPool) > MAX_BOX_OBJECTS
+                box.delete(array.shift(boxPool))
 
-                // Draw dashed midpoint line (ZONE-02): white dashed horizontal line through center
-                line fvgMidLine = line.new(
-                    x1    = fvgLeftBar,
-                    y1    = fvgMid,
-                    x2    = bosBar,
-                    y2    = fvgMid,
-                    xloc  = xloc.bar_index,
-                    style = line.style_dashed,
-                    color = color.white,
-                    width = 1
-                )
-                array.push(linePool, fvgMidLine)
-                if array.size(linePool) > MAX_ZONE_LINES
-                    line.delete(array.shift(linePool))
+            // Draw dashed midpoint line (ZONE-02): white dashed horizontal line through center
+            line fvgMidLine = line.new(
+                x1    = fvgLeftBar,
+                y1    = fvgMid,
+                x2    = bosBar,
+                y2    = fvgMid,
+                xloc  = xloc.bar_index,
+                style = line.style_dashed,
+                color = color.white,
+                width = 1
+            )
+            array.push(linePool, fvgMidLine)
+            if array.size(linePool) > MAX_ZONE_LINES
+                line.delete(array.shift(linePool))
 
-                // Update accumulators
-                fvgCount     += 1
-                fvgUnionHigh := na(fvgUnionHigh) ? fvgTop    : math.max(fvgUnionHigh, fvgTop)
-                fvgUnionLow  := na(fvgUnionLow)  ? fvgBottom : math.min(fvgUnionLow, fvgBottom)
-                if fvgCount == 1
-                    fvgPrimaryMid := fvgMid   // first FVG is primary for zoneMidpoint
+            // Update accumulators
+            fvgCount     += 1
+            fvgUnionHigh := na(fvgUnionHigh) ? fvgTop    : math.max(fvgUnionHigh, fvgTop)
+            fvgUnionLow  := na(fvgUnionLow)  ? fvgBottom : math.min(fvgUnionLow, fvgBottom)
+            if fvgCount == 1
+                fvgPrimaryMid := fvgMid   // first FVG is primary for zoneMidpoint
 
     // ── ORDER BLOCK SCAN ─────────────────────────────────────────────────────
     // Last opposing-color candle before BOS (ZONE-03, RESEARCH.md Pattern 3)
@@ -995,28 +998,30 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
     obTop     := na
     obBottom  := na
 
-    if rangeLen >= 1
-        for i = 1 to rangeLen   // start 1 bar before BOS bar, walk backward to sweep bar
-            if not obFound
-                bool isBullishCandle = close[i] > open[i]
-                bool isBearishCandle = close[i] < open[i]
+    int obCandleBar = na   // bar_index of the candle chosen as OB (set inside loop)
 
-                // Bullish BOS (bearish sweep) → last bearish candle in range is the OB
-                if zoneSweepDirection == "BEARISH" and isBearishCandle
-                    obTop    := high[i]
-                    obBottom := low[i]
-                    obFound  := true
-                    break
+    for i = 1 to effectiveLookback   // start 1 bar before BOS, walk back up to effectiveLookback
+        if not obFound
+            bool isBullishCandle = close[i] > open[i]
+            bool isBearishCandle = close[i] < open[i]
 
-                // Bearish BOS (bullish sweep) → last bullish candle in range is the OB
-                if zoneSweepDirection == "BULLISH" and isBullishCandle
-                    obTop    := high[i]
-                    obBottom := low[i]
-                    obFound  := true
-                    break
+            // Bullish BOS (bearish sweep) → last bearish candle is the OB
+            if zoneSweepDirection == "BEARISH" and isBearishCandle
+                obTop       := high[i]
+                obBottom    := low[i]
+                obCandleBar := bar_index - i
+                obFound     := true
+
+            // Bearish BOS (bullish sweep) → last bullish candle is the OB
+            if zoneSweepDirection == "BULLISH" and isBullishCandle
+                obTop       := high[i]
+                obBottom    := low[i]
+                obCandleBar := bar_index - i
+                obFound     := true
 
     if obFound
-        int   obLeftBar = zoneSearchFromBar   // OB box left edge = sweep candle bar
+        // Left edge = the OB candle; right edge = BOS bar.
+        int   obLeftBar = obCandleBar
         float obMid     = math.avg(obTop, obBottom)
         color obFill    = zoneSweepDirection == "BEARISH" ? color.new(color.green, 80) : color.new(color.red, 80)
         color obBorder  = zoneSweepDirection == "BEARISH" ? color.green : color.red
