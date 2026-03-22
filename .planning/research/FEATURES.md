@@ -1,144 +1,258 @@
 # Feature Landscape
 
-**Domain:** ICT/SMC TradingView Pine Script Indicators (NQ Futures SSR Setup)
-**Researched:** 2026-03-15
-**Confidence:** MEDIUM — Core ICT/SMC feature taxonomy drawn from known ecosystem indicators (Luxalgo SMC, ICT Concepts by LuxAlgo, community ICT tools) and the project's own strategy document. WebSearch unavailable during research session; ecosystem knowledge from training data (cutoff Aug 2025). Flag for validation if building beyond v1.
+**Domain:** TradingView Pine Script — Buy/Sell Signal Layer + Strategy Tester Backtest (NQ SSR v1.1)
+**Researched:** 2026-03-22
+**Confidence:** MEDIUM-HIGH — Core Pine Script signal and strategy() patterns drawn from training data (cutoff Aug 2025) and direct audit of the existing v1.0 indicator source. Web verification unavailable. Recommend verifying Pine Script v6 strategy() API specifics against current TradingView docs before implementation.
+
+**Scope note:** This file covers ONLY the new v1.1 features: signal visual layer, alertcondition(), and companion strategy() script. The v1.0 visual features (FVG, OB, BOS, sweeps, HTF bias, SSR panel, toggles) are already shipped and are not re-researched here.
+
+---
+
+## Layer Separation (Critical Architectural Clarity)
+
+Before feature taxonomy: v1.1 adds two distinct layers with different Pine Script compilation contexts.
+
+| Layer | Pine Declaration | File | Consumes |
+|-------|-----------------|------|----------|
+| Signal layer | `indicator()` (existing script) | `NQ_SSR_Indicator.pine` | Existing `ssrConfStatus`, `zoneSweepDirection`, `zoneMidpoint`, `sweepExtremePrice` vars already declared |
+| Strategy layer | `strategy()` (new script) | `NQ_SSR_Strategy.pine` | Must REPLICATE SSR detection logic — cannot reference indicator vars across scripts |
+
+This distinction drives every complexity and dependency call below.
 
 ---
 
 ## Table Stakes
 
-Features users expect from any ICT/SMC indicator. Missing = product feels incomplete or untrustworthy.
+Features users expect from any buy/sell signal indicator or price action backtest script. Missing = product feels amateur or untrustworthy.
+
+### Signal Layer (indicator() additions)
+
+| Feature | Why Expected | Complexity | Dependency on Existing Indicator |
+|---------|--------------|------------|----------------------------------|
+| Buy arrow on chart at signal bar | Universal convention: green up-arrow below bar when long condition fires. Every signal indicator uses this. | Low | Reads `ssrConfStatus == "CONFIRMED"` and `zoneSweepDirection == "BEARISH"` (bearish sweep → bullish setup) — both vars already exist |
+| Sell arrow on chart at signal bar | Same convention for short: red down-arrow above bar. | Low | Reads `zoneSweepDirection == "BULLISH"` (bullish sweep → bearish setup) — var already exists |
+| Signal bar-only firing (no repainting) | Signal must appear on the bar the condition FIRST becomes true and never retroactively appear on earlier bars. Non-repainting is the minimum credibility bar. | Medium | Gate on `barstate.isconfirmed` — same discipline already established for all v1.0 detections |
+| alertcondition() for buy signal | TradingView alerts are the primary notification mechanism. Without alertcondition(), users cannot wire push/email alerts. | Low | Condition expression mirrors the signal arrow condition exactly |
+| alertcondition() for sell signal | Separate wirable condition for shorts. TradingView requires separate alertcondition() calls — one condition cannot emit "BUY" and "SELL" to the same webhook. | Low | Same as above; separate call |
+| Signal toggle (show/hide arrows) | Consistent with the existing 8-toggle pattern already in the indicator. Users expect toggles for every visual layer. | Low | New bool input in existing GRP_DETECT or new GRP_SIGNALS group |
+| Arrow size appropriate for chart | Arrow must be readable at normal chart zoom without obscuring price candles. Default TradingView label sizes (size.small or size.normal) are the convention. | Low | label.new() with size parameter; no new dependency |
+| Arrow color matches direction convention | Bullish = green (#26a69a / color.teal or color.lime), bearish = red (#ef5350 / color.red) — matches the existing FVG/OB color scheme in this indicator | Low | Inherit colors already used for bullish/bearish zones in v1.0 |
+
+### Strategy Layer (new strategy() script)
 
 | Feature | Why Expected | Complexity | Notes |
 |---------|--------------|------------|-------|
-| Fair Value Gap (FVG) visualization | Core ICT concept; every SMC indicator draws FVGs. Users leave if absent. | Medium | 3-candle pattern detection; needs directional color-coding (bullish = green, bearish = red); shade the gap zone as a box |
-| Order Block (OB) identification | Second most expected ICT element after FVG. Without it the "re-entry zone" is incomplete. | Medium | Must mark the last opposing-color candle before BOS; draw zone box with midpoint line |
-| Break of Structure (BOS) lines | BOS is the shift-confirmation step every ICT trader watches for. | Medium | Horizontal line at swing point with directional arrow label; must be 5M close-confirmed (no wick-only BOS) |
-| Liquidity sweep detection | The "Sweep" in SSR is the entire trigger for the setup. | High | Wick-through detection at named levels; reversal-within-N-candles confirmation logic |
-| Key reference level overlays (PDH/PDL/ONH/ONL/VWAP) | These are the sweep targets. Without them the sweep detector has nothing to sweep. | Medium | Horizontal lines with text labels; computed from prior session and overnight session data; ET timezone required for NQ futures |
-| Directional color-coding across all zones | Users visually scan; consistent bull=green / bear=red coloring is universal convention | Low | Apply to FVG boxes, OB boxes, BOS lines, sweep markers |
-| Session time boundary display | ICT methodology is session-driven. London-NY Overlap and NY Open are primary setups windows. | Medium | Vertical lines or shaded background regions; configurable on/off |
-| Visual on/off toggles per component | Every production SMC indicator provides input toggles. Users hide components they don't use. | Low | Boolean inputs in Pine Script settings for each major element |
+| strategy() declaration with initial capital | TradingView Strategy Tester requires strategy() instead of indicator(). Initial capital must be declared for realistic P&L math. | Low | `strategy("NQ SSR Backtest", overlay=true, initial_capital=50000, ...)` — $50k matches the prop account in PROJECT.md |
+| Commission per trade | Without commission, backtest results are unrealistically optimistic for a futures strategy. Prop traders know this. | Low | NQ/MNQ via TopStep-style prop: approx $0.50-$2.00/side on MNQ. Declare in strategy() call via `commission_type=strategy.commission.cash_per_contract, commission_value=1.0` |
+| Slippage declaration | Entry at exact signal bar close is unrealistic. Slippage models realistic market order fill behavior. | Low | `slippage=2` in strategy() call (2 ticks = 0.5 points on NQ = conservative estimate for MNQ market orders) |
+| Entry at zone midpoint | PROJECT.md requirement: "entry at zone midpoint." Strategy Tester must use `strategy.entry()` with a limit order at `zoneMidpoint`, or market entry at signal close with documented assumptions. | Medium | Pine Script strategy() limit orders use `strategy.order()` or `strategy.entry()` with `limit=` parameter. Requires the zone midpoint value to be computed inside the strategy script |
+| Stop loss at sweep extreme | PROJECT.md requirement: "stop at sweep extreme." strategy.exit() with `stop=sweepExtremePrice - 2` for longs (matches strategy document's "sweep_extreme_price - 2 points" rule). | Medium | Requires `sweepExtremePrice` equivalent to be tracked inside the strategy script |
+| 2R take profit | PROJECT.md requirement: "2R target." `stop_distance = entry - stop`, `tp = entry + 2 * stop_distance`. | Low | Computed from entry and stop values already needed above |
+| Session filter — no entries outside valid windows | PROJECT.md requirement. The strategy must not enter during Midday Chop or Overnight. | Medium | Replicate `inLondonNY`, `inNYOpen`, `inNYAfternoon`, `inPowerHour` session gates from existing indicator — same `time()` pattern |
+| Pyramiding = 0 (one trade at a time) | The SSR strategy trades one setup at a time. Pyramiding into positions is explicitly not part of the strategy. Backtest must match. | Low | `pyramiding=0` in strategy() declaration |
 
 ---
 
 ## Differentiators
 
-Features that set this indicator apart from generic SMC tools. Not expected by default, but high value once present.
+Features beyond the minimum that significantly improve signal quality or backtest usefulness. Not expected by users unfamiliar with SSR specifics, but highly valued once present.
 
-| Feature | Value Proposition | Complexity | Notes |
-|---------|-------------------|------------|-------|
-| SSR setup status panel (full sequence tracker) | Displays which phase of the 4-step SSR is currently active or invalidated. No generic SMC indicator does sequential-setup tracking. | High | On-chart table showing: Sweep detected (Y/N), BOS confirmed (Y/N), Zone found (Y/N), Confluence count. State machine with invalidation conditions and 30-min timeout. |
-| HTF bias dashboard (4H structure + 1H BOS + VWAP) | Aggregates the 3-signal bias check into one glanceable panel. Eliminates the need to flip timeframes. | High | request.security() calls for 4H swing structure (HH/HL vs LH/LL) and 1H most recent BOS; VWAP positioning; BULLISH/BEARISH/CONFLICTED output |
-| Sweep confirmation logic (wick-through + reversal filter) | Generic indicators flag any touch of a level. The reversal-within-1-3-candle rule dramatically reduces false sweep signals. | High | Requires state tracking across candles; not present in off-the-shelf SMC indicators |
-| Zone confluence scoring | Counts how many confluence factors align with the FVG/OB zone (VWAP proximity, Fibonacci 50-79%, HTF OB overlap). Only marks "valid" when count >= 1. | High | Fib calculation requires knowing the impulse leg (sweep extreme to BOS candle); VWAP distance check; 15M/1H OB alignment check |
-| BOS timeout / setup invalidation logic | Auto-clears a detected sweep if BOS doesn't confirm within 30 minutes. Prevents stale signals cluttering the chart. | Medium | Timer-based invalidation keyed to sweep candle timestamp |
-| Breaker Block identification | Third-priority re-entry zone type (former S/R flip). Rarely implemented in free indicators. | Medium | Detect prior swing high/low that was broken, then retested from opposite side; marks flip zone |
-| Volatility regime label (ATR-based) | Shows current vol state (NORMAL / HIGH / LOW) to inform position sizing decisions. Pairs well with the strategy's risk adjustment rules. | Medium | 14-period ATR on 1H vs 20-day ATR average; three-state output |
-| News event no-trade zone marker | Shades the chart ±30 min around high-impact events. Prevents entries in the restricted window. | Medium | Requires economic calendar data — Pine Script has no native calendar feed; must use manual input or a custom session-based workaround |
-| Multi-timeframe adaptive design | Works correctly regardless of current chart timeframe; HTF data always pulled from 1H and 4H. | Medium | Standard request.security() pattern; chart-timeframe-aware FVG/OB lookback windows |
-| Swing point labeling (H, L, HH, HL, LH, LL) | Helps the trader see the structural context that feeds the HTF bias calculation. | Medium | ZigZag-style swing detection with classification labels |
+### Signal Layer
+
+| Feature | Value Proposition | Complexity | Dependency |
+|---------|-------------------|------------|------------|
+| Signal label with setup summary text | Arrow alone does not communicate WHY the signal fired. A small text label ("SSR Long | Conf:2 | Zone:FVG") communicates setup quality at a glance without opening the SSR panel. | Medium | Reads `ssrConfStatus`, `zoneType`, `confluenceCount` — `confluenceCount` is currently a local variable inside the confluence block; must be promoted to a `var` so the signal label can read it |
+| Alert message with structured data | A plain "BUY signal" alert message is less useful than a structured message with price context. Format: `"SSR BUY | {{ticker}} | Bar: {{time}} | Entry: {{close}} | Zone: {zoneMidpoint} | Stop: {sweepExtremePrice}"` allows webhook integration with trade journals. | Low | Uses TradingView's built-in `{{ticker}}`, `{{time}}`, `{{close}}` template variables in the `message` param of alertcondition(); static values via str.tostring() |
+| Signal fires only during primary sessions (configurable) | Reduces noise by default. Many ICT traders only want signals during London-NY Overlap and NY Open, not secondary sessions. Make the session gate configurable via input. | Low | New bool input: `filterSignalsBySession`. When true, gate on `inLondonNY or inNYOpen`. When false, gate on all non-Midday, non-Overnight windows (matches existing sweep detection gate) |
+| Signal label positioned to not obscure price | Arrow placed below the low (for longs) or above the high (for shorts) using yloc.belowbar / yloc.abovebar rather than a fixed y-offset. Prevents arrow from covering the signal candle's body. | Low | Use `label.new(..., yloc=yloc.belowbar)` or `yloc.abovebar` — standard Pine pattern |
+| Confluence count in label | Showing "Conf: 2" vs "Conf: 1" helps the trader quickly assess signal strength. Signals with higher confluence scores are higher conviction entries. | Low | Requires promoting `confluenceCount` to `var int` scope (see above) |
+
+### Strategy Layer
+
+| Feature | Value Proposition | Complexity | Dependency |
+|---------|-------------------|------------|------------|
+| Break-even stop move at 1R | Standard risk management: once trade reaches 1R profit, move stop to breakeven. Most professional strategy testers implement this. Without it, backtest win rate and expectancy overstate risk-adjusted returns. | Medium | Requires tracking `strategy.position_avg_price`, `strategy.position_size`, computing 1R price, then calling `strategy.exit()` with updated stop |
+| strategy.close() on session end (hard close at 16:00 ET) | The strategy document specifies "all positions flat by 16:00 ET." Without this, the backtest may hold positions overnight, significantly distorting P&L. | Medium | Replicate the `isRthOpen` close signal — add a hard close condition at the RTH close time |
+| Input: initial capital, commission, slippage as editable inputs | Allows the trader to model different prop account tiers ($25k vs $50k) or different brokers (different commission structures) without editing code. | Low | Replace hardcoded values in strategy() call with `input.float()` or `input.int()` for commission and slippage |
+| Max trades per day (3) filter | The strategy document limits to 3 trades per day. Without this filter, the backtest may show unrealistically high trade counts. | Medium | Requires `var int daily_trade_count = 0` with reset on `isNewTradingDay`; gate `strategy.entry()` on `daily_trade_count < 3` |
+| Consecutive loss stop (2) filter | Strategy doc: stop trading after 2 consecutive losses. Without it, backtest drawdowns are understated. | Medium | Requires `var int consec_losses = 0`; increment on losing trade, reset on winning trade; gate entry on `consec_losses < 2` |
+| Net profit and win rate visible in Strategy Tester | Built-in to TradingView's Strategy Tester — no work required. TradingView automatically shows these once `strategy.entry()` and `strategy.exit()` are called correctly. | None | Automatic |
+| Trades table in comment block | Pine Script strategies cannot add custom metric tables beyond the built-in Strategy Tester panel. However, adding a `table.new()` with custom metrics (e.g., avg R-multiple per session type) gives insight not shown in the default panel. | High | Requires tracking per-trade R-multiple across bars — significant state management overhead. DEFER unless specifically needed. |
 
 ---
 
 ## Anti-Features
 
-Features to explicitly NOT build in v1. These either contradict the project's design principles, create architectural problems in Pine Script, or dilute the single-setup focus.
+Features that would degrade quality, create false signals, or introduce architectural problems. Explicitly avoid.
+
+### Signal Layer Anti-Features
 
 | Anti-Feature | Why Avoid | What to Do Instead |
 |--------------|-----------|-------------------|
-| Automated trade execution / strategy mode | Explicitly out of scope. Adds regulatory risk and Pine Script strategy overhead (commission modeling, slippage, repainting concerns). Muddies the indicator's visual purpose. | Keep as pure indicator overlay; trader executes manually |
-| P&L tracker / trade journal overlay | Requires persistent state that Pine Script cannot maintain reliably across sessions. Out of scope per PROJECT.md. | Use a separate spreadsheet or journaling tool |
-| Position sizing calculator on-chart | Useful in isolation but requires account balance input which Pine Script cannot securely store. Adds complexity that belongs in a separate tool. | Document the formula in the strategy doc; handle manually |
-| Full backtesting / strategy tester integration | Pine Script strategy tester mode requires rewriting the entire script as a strategy rather than an indicator. Fundamentally different execution model. | Use chart replay mode manually for backtesting validation |
-| Alert system (v1) | Listed as out-of-scope in PROJECT.md. TradingView alerts require careful condition design to avoid excessive firing; adds scope. | Defer to v2 after visual validation is complete |
-| Multiple simultaneous SMC setups tracking | The SSR is the ONLY setup traded. Tracking multiple open setups adds state complexity and visual clutter. | One active SSR context at a time; invalidate on timeout |
-| Generic Wyckoff / Elliott Wave overlays | Different methodology; not part of the SSR system. Would confuse the indicator's purpose. | Out of scope entirely |
-| Fibonacci auto-drawing | Drawing full Fib retracements adds visual noise. Confluence check only needs to know if the zone falls in the 50-79% range of the impulse — a calculated comparison, not a drawn tool. | Compute Fib check internally; do not draw Fib levels on chart |
-| Prop firm progress tracker on chart | Separate concern per PROJECT.md. Adds unrelated state management. | Handle in spreadsheet or prop firm dashboard |
-| Real-time economic calendar data feed | Pine Script has no native calendar API. Attempting to fetch it via `request.security()` or external data would be unreliable and complex. | Provide manual input field for high-impact event time; trader fills it each morning |
+| Repainting signals (drawing on non-confirmed bars) | A signal that appears mid-bar and then vanishes is worse than no signal — it trains the trader to ignore alerts. The v1.0 indicator gates ALL detection on `barstate.isconfirmed`; the signal layer must continue this discipline. | Gate `label.new()` and `alertcondition()` trigger conditions on `barstate.isconfirmed`. Never evaluate signal condition on open/forming bar. |
+| alertcondition() firing every bar the condition is true | If the alert condition (`ssrConfStatus == "CONFIRMED"`) remains true for multiple bars, the alert fires repeatedly for the same setup. The trader receives 5 identical "BUY" pushes. | Use an edge-trigger: `ssrConfStatus == "CONFIRMED" and ssrConfStatus[1] != "CONFIRMED"`. Alert fires exactly once when status transitions to CONFIRMED. |
+| Combining buy and sell into one alertcondition() | Some developers write `if buy_cond or sell_cond` and try to embed direction in the message. TradingView alert dialogs are wired per alertcondition() call. Mixing them makes it impossible to set different alert sounds or webhook targets for buys vs sells. | Separate alertcondition() for buy and sell, registered with distinct titles ("SSR Buy Signal", "SSR Sell Signal"). |
+| Arrow on every confirmed bar (not just new signals) | A common bug: the signal condition is evaluated as a persistent state check rather than a one-shot transition. Result is an arrow drawn on every bar while the setup remains valid. | See edge-trigger pattern above. Same fix applies to both arrows and alerts. |
+| Using plotshape() instead of label.new() for signal markers | plotshape() cannot carry text or be conditionally sized by confluence count. label.new() with yloc.belowbar/abovebar provides the same visual result with more flexibility. | label.new() for all signal markers. plotshape() only if label budget is tight. |
+| Drawing signal arrows in a separate pane | Arrows on price chart = instant glanceable signal. A pane plot requires the trader to look at a second panel. | overlay=true in indicator() call (already set in v1.0); all signal drawings on price chart. |
+
+### Strategy Layer Anti-Features
+
+| Anti-Feature | Why Avoid | What to Do Instead |
+|--------------|-----------|-------------------|
+| strategy() and indicator() in the same file | Pine Script does not allow both declarations in one script. The indicator() and strategy() are fundamentally different execution modes — different P&L panels, different compilation context, different runtime behavior. Attempting to merge them produces a compile error. | Two separate .pine files: `NQ_SSR_Indicator.pine` (existing) and `NQ_SSR_Strategy.pine` (new). PROJECT.md already calls this out as a key decision. |
+| Referencing indicator() variables from the strategy() script | Pine Script scripts are independent; a strategy() script cannot read `var` variables from an indicator() script loaded on the same chart. This is a fundamental Pine isolation constraint. | Replicate all SSR detection logic inside the strategy() script. This means duplicating the sweep detection, BOS detection, zone scan, and confluence scoring. Accept the duplication — it is unavoidable in Pine. |
+| Entry at exact signal candle close without slippage | Entering at the exact close of the signal candle is an optimistic assumption — in live trading, a market order on NQ fills several ticks off. Showing unrealistically good fills misleads the backtest quality assessment. | Declare `slippage` in strategy() call. Consider `strategy.entry()` with a limit order at `zoneMidpoint` rather than a market order at close — this more accurately models the actual entry method. |
+| pyramiding > 0 | SSR trades one setup at a time. Pyramiding produces unrealistic compounding in the backtest. | `pyramiding=0` (already listed as table stakes). Do not override this for "extended" tests. |
+| Omitting commission from strategy() | Zero-commission backtest for a futures prop account is unrealistic. NQ/MNQ has both exchange fees and broker commissions. A strategy that looks like 65% win rate at zero commission may be marginal at realistic commission. | Always declare commission. $2/contract round-trip per MNQ is a conservative but realistic figure for most prop firm + broker combinations. |
+| Backtesting on a symbol other than NQ/MNQ | The SSR setup relies on NQ-specific session structures (PDH/PDL from CME RTH session, ET timezone, NQ volatility character). Running the strategy on SPY or BTC will produce nonsense results with the same logic. | Lock the strategy script to NQ1! / MNQ1!. Add a syminfo.ticker assertion or a visible warning label if the symbol is wrong. |
+| Using lookahead_on in any request.security() call inside the strategy | Same repainting risk as in the indicator. Strategy backtests are even more susceptible — lookahead_on produces "perfect" backtest results that are impossible in live trading. | `lookahead=barmerge.lookahead_off` on every request.security() call. This is already established discipline in the indicator. |
 
 ---
 
 ## Feature Dependencies
 
 ```
-PDH/PDL/ONH/ONL computation
-  → Liquidity sweep detection (needs named levels as sweep targets)
-  → Key reference level display (PDH/PDL lines are the artifact)
+[Indicator Signal Layer — additions to NQ_SSR_Indicator.pine]
 
-Liquidity sweep detection
-  → SSR setup tracker Phase 1 (sweep is the trigger)
-  → Sweep confirmation logic (wick-through + reversal filter)
+ssrConfStatus == "CONFIRMED" (already set in Phase 5 confluence block)
+  → buy/sell signal condition (new: edge-trigger on CONFIRMED transition)
+  → alertcondition() for buy/sell (new: one per direction)
+  → Signal arrow label (new: label.new() at signal bar)
 
-Sweep detected (Phase 1 complete)
-  → BOS detection (Phase 2 — only scan for BOS after sweep)
-  → BOS timeout / invalidation (30-min timer starts at sweep candle)
+zoneSweepDirection (already declared as var string)
+  → Determines arrow direction: "BEARISH" sweep → buy arrow (bullish setup)
+                                "BULLISH" sweep → sell arrow (bearish setup)
 
-BOS confirmed (Phase 2 complete)
-  → FVG identification (Phase 3 — scan between sweep and BOS candles)
-  → Order Block identification (Phase 3 — same scan window)
-  → Breaker Block identification (Phase 3 — fallback if no FVG/OB)
+zoneMidpoint (already declared as var float)
+  → Signal label text (entry reference price)
+  → Strategy layer: limit order price
 
-FVG or OB zone identified (Phase 3 complete)
-  → Zone confluence scoring (Phase 4 — VWAP, Fib, HTF OB checks)
-  → SSR valid setup signal (Phase 4 complete → confluence_count >= 1)
+sweepExtremePrice (already set during sweep detection, cleared after BOS)
+  → Signal label text (stop reference price)
+  → Strategy layer: stop loss level
+  [NOTE: sweepExtremePrice is cleared to na after BOS confirms (line ~910 in indicator).
+   fibSweepExtreme is the preserved copy used for Fib calc. A separate var must preserve
+   the sweep extreme for the signal label at the time the signal fires.]
 
-HTF bias dashboard
-  → request.security() for 4H structure (independent, always running)
-  → request.security() for 1H BOS (independent, always running)
-  → VWAP computation (independent, always running)
+confluenceCount (currently a LOCAL int inside the if-block at line ~1179)
+  → Must be promoted to: var int ssrConfluenceCount = 0
+  → Signal label text: "Conf: N"
+  → Strategy layer: optional entry quality filter
 
-Session time boundaries
-  → Sweep detection gating (only flag sweeps inside valid session windows)
-  → SSR validity (no new entries outside session hours)
+inLondonNY, inNYOpen, inNYAfternoon, inPowerHour (already declared bools)
+  → Signal session filter (new input: filterSignalsBySession)
 
-Volatility regime label
-  → ATR computation on 1H (via request.security())
-  → Independent display; does not gate other features in v1
+
+[Strategy Layer — NQ_SSR_Strategy.pine (new file, independent logic)]
+
+REPLICATED from indicator (no shared vars — separate Pine script):
+  Sweep detection (SWEP-01/02/03/04)
+    → Replicated sweepActive, sweepDirection, sweepExtremePrice
+    → Replicated zoneSweepDirection, fibSweepExtreme
+
+  BOS detection (Phase 3)
+    → Replicated bosConfirmed, bosPrice, bosBar
+
+  Zone scan — FVG + OB (Phase 4)
+    → Replicated zoneActive, zoneHigh, zoneLow, zoneMidpoint
+
+  Confluence scoring (Phase 5 / CONF-01/02/03/04)
+    → Replicated confluenceCount, setupValid
+
+  Session gates (from existing indicator)
+    → Replicated inLondonNY, inNYOpen, inNYAfternoon, inPowerHour, inMiddayChop
+
+STRATEGY-SPECIFIC (new, not in indicator):
+  strategy.entry() at zoneMidpoint (limit order) or signal close (market order)
+    → Depends on: setupValid, zoneSweepDirection, zoneMidpoint
+
+  strategy.exit() with stop and take profit
+    → stop = sweepExtremePrice ± 2 points (per strategy doc)
+    → tp   = entry + 2 * (entry - stop)  ← 2R target
+
+  Break-even at 1R (strategy.exit() update)
+    → Depends on: strategy.position_avg_price, live close vs 1R price
+
+  Hard close at RTH close (16:00 ET)
+    → Depends on: replicated isRthOpen or dedicated close-time flag
+
+  Daily trade count gate (max 3)
+    → var int dailyTradeCount, reset on isNewTradingDay
+
+  Consecutive loss gate (max 2)
+    → var int consecLosses, updated via strategy.closedtrades built-ins
 ```
 
 ---
 
 ## MVP Recommendation
 
-Prioritize for v1 (all four SSR phases must work together as a system):
+Prioritize in this order for v1.1:
 
-1. **Key reference levels** (PDH/PDL/ONH/ONL/VWAP) — sweep targets must exist before sweep detection is meaningful
-2. **Session time boundaries** — gates when the system looks for setups
-3. **Liquidity sweep detection with confirmation filter** — SSR Phase 1; the core trigger
-4. **BOS detection with 30-min timeout** — SSR Phase 2; confirms the structural shift
-5. **FVG visualization** (priority re-entry zone) — SSR Phase 3
-6. **Order Block identification** (secondary re-entry zone) — SSR Phase 3 fallback
-7. **Zone confluence scoring** (VWAP + Fib range + HTF OB) — SSR Phase 4 gate
-8. **HTF bias dashboard** (4H + 1H + VWAP) — required pre-market analysis; missing it makes the indicator incomplete for the SSR workflow
-9. **SSR setup status panel** — ties all phases together; the key differentiator
+**Signal layer (high priority — visual validation comes first):**
 
-Defer:
-- **Breaker Block** — low-priority Phase 3 fallback; only needed when FVG and OB both absent. Adds complexity; implement in v2
-- **Volatility regime label** — useful but not required for setup detection; v2
-- **News event no-trade zone** — manual workaround is acceptable for v1; defer until event input UX is designed
-- **Alert system** — explicitly deferred per PROJECT.md
-- **Swing point labeling (HH/HL/LH/LL)** — useful for context but the HTF bias result is what the trader acts on; can follow after v1 validation
+1. Buy/sell arrow labels (`label.new()` with `yloc.belowbar`/`yloc.abovebar`) — one-shot edge-trigger on `ssrConfStatus == "CONFIRMED"` transition
+2. Signal toggle input — consistent with existing toggle pattern
+3. alertcondition() for buy and alertcondition() for sell — separate, edge-triggered
+4. Promote `confluenceCount` to `var int ssrConfluenceCount` — needed for label text; also useful for future phase-specific research
+5. Alert message with structured data (ticker, price, zone, stop reference) — low effort, high value for journal integration
+
+**Strategy layer (second, after signal layer is visually validated):**
+
+6. `NQ_SSR_Strategy.pine` with replicated SSR detection logic — accept duplication as a Pine constraint
+7. strategy() declaration: `initial_capital=50000`, `commission_type=cash_per_contract`, `commission_value=1.0`, `slippage=2`, `pyramiding=0`
+8. Entry at `zoneMidpoint` via limit order; fallback to market at signal close if zone not reached within N bars
+9. Stop at `sweepExtremePrice ± 2`; TP at 2R
+10. Session filter (no entries in `inMiddayChop` or outside primary/secondary sessions)
+11. Daily trade count gate (max 3) and consecutive loss gate (max 2) — matches strategy document limits
+
+**Defer:**
+
+- Break-even stop move at 1R — complexity vs value unclear until base backtest results are seen; add in v1.2 if win rate warrants
+- Custom metrics table (table.new() in strategy) — the built-in Strategy Tester panel provides net profit, win rate, avg R without any custom code; custom table only if specific metrics are missing
+- Trades table / per-session breakdown — post-validation analysis; defer until backtest shows where edge is strongest
+
+---
+
+## Complexity and Effort Notes
+
+| Feature | Effort | Primary Complexity Driver |
+|---------|--------|--------------------------|
+| Signal arrows (label.new) | 1-2h | Edge-trigger pattern; arrow positioning |
+| Signal toggle | 0.5h | Copy pattern from existing 8 toggles |
+| alertcondition() x2 | 0.5h | Message format design; edge-trigger |
+| Promote confluenceCount to var | 0.5h | Requires auditing all references to local confluenceCount in Phase 5 block |
+| strategy() file scaffold | 2-3h | New file; strategy() vs indicator() API differences |
+| SSR logic replication in strategy | 4-8h | Largest effort item: sweep + BOS + zone + confluence, all re-implemented |
+| Entry/stop/TP wiring | 1-2h | strategy.entry() / strategy.exit() API; limit order mechanics |
+| Session filter in strategy | 1h | Copy time() patterns from indicator |
+| Daily/consecutive trade gates | 2-3h | State tracking across bars; closedtrades API lookup |
+| Break-even at 1R | 2-4h | strategy.exit() mutation; live position tracking |
+
+**Total estimated effort:** 14-25 hours depending on how faithfully the strategy logic replication is implemented and how much manual backtest validation is required.
 
 ---
 
 ## Ecosystem Notes
 
-**Known comparable indicators (confidence: MEDIUM — from training data, verify on TradingView Public Library):**
+**TradingView Strategy Tester conventions for price action backtests (training data, MEDIUM confidence):**
 
-- **ICT Concepts by LuxAlgo** — the dominant public SMC indicator; draws FVGs, OBs, BOS/CHoCH, liquidity levels. Does NOT do sequential SSR setup tracking or session-gated confirmation logic. Primary benchmark for visual conventions.
-- **Smart Money Concepts (SMC) by LuxAlgo** — similar feature set, more automated signal generation. Does not implement the SSR phase-gate logic or the wick-reversal sweep confirmation rule used in this project.
-- **Generic community ICT indicators** — typically implement individual ICT concepts (FVG only, OB only) without combining them into a validated sequential setup framework.
+- The standard approach for ICT/SMC backtests is to signal on confirmed bar close and enter at next bar open or at a limit at the zone midpoint. Market-at-close entries are the simplest to implement but introduce slight entry price optimism.
+- Most public Pine Script ICT backtests use `strategy.entry("Long", strategy.long)` without limit orders for simplicity; the PROJECT.md explicitly specifies limit entry at zone midpoint, which is more complex but more accurate to how the trade is actually executed.
+- The Strategy Tester's "Percent Profitable" and "Profit Factor" are the primary metrics prop traders watch. "Max Drawdown" relative to the $2,000 limit in PROJECT.md is the key risk metric.
+- TradingView's built-in "Deep Backtesting" feature (where available) extends history further than default chart bars. For NQ intraday signals on 5M, default bar history may only cover ~3-6 months; "Deep Backtesting" extends to 2-3 years for a more statistically meaningful sample.
 
-**What this project does differently:** The SSR setup tracker treats the four ICT phases as a sequential state machine with invalidation conditions. That is not a standard feature in any public ICT/SMC indicator. It is the primary differentiator.
+**Known comparable public strategies:**
+- Public ICT/SMC strategy scripts on TradingView typically implement simplified entry logic (BOS entry, not zone re-entry) and do not implement the full 4-phase SSR sequence. The SSR sequential gate logic is the differentiating factor that makes this backtest more conservative (fewer signals) but higher quality per signal.
 
 ---
 
 ## Sources
 
-- Project strategy document: `NQ_Strategy_ClaudeCode.md` (HIGH confidence — primary source)
-- Project requirements: `.planning/PROJECT.md` (HIGH confidence — primary source)
-- ICT/SMC indicator ecosystem: Training data knowledge of TradingView public library indicators as of Aug 2025 (MEDIUM confidence — verify current state on TradingView)
-- Pine Script v6 capabilities: Training data (MEDIUM confidence — verify against Pine Script v6 release notes for any changes post-Aug 2025)
+- `NQ_SSR_Indicator.pine` — direct code audit (HIGH confidence — primary source; exact variable names verified)
+- `.planning/PROJECT.md` — feature requirements for v1.1 (HIGH confidence — authoritative)
+- `NQ_Strategy_ClaudeCode.md` — entry/stop/TP rules, session windows, daily limits (HIGH confidence — authoritative)
+- `.planning/research/FEATURES.md` (v1.0 version, 2026-03-15) — baseline feature landscape (HIGH confidence for context)
+- `.planning/research/PITFALLS.md` — repainting, edge-trigger, lookahead discipline (MEDIUM-HIGH confidence)
+- Pine Script v6 strategy() API — training data through Aug 2025 (MEDIUM confidence — verify commission_type, slippage parameter names against current TradingView docs before implementing)

@@ -1,177 +1,200 @@
 # Project Research Summary
 
-**Project:** NQ SSR TradingView Indicator
-**Domain:** Pine Script v6 ICT/SMC Visual Indicator (NQ Futures)
-**Researched:** 2026-03-15
-**Confidence:** MEDIUM
+**Project:** NQ SSR TradingView Indicator — v1.1 Signals & Backtest
+**Domain:** Pine Script v6 — Signal Layer + Companion Strategy() Addition to SSR State Machine Indicator
+**Researched:** 2026-03-22
+**Confidence:** HIGH (architecture and pitfalls derived from direct source audit of NQ_SSR_Indicator.pine; API signatures from training data through August 2025 — verify against current TradingView docs before code generation)
 
 ## Executive Summary
 
-The NQ SSR indicator is a TradingView Pine Script v6 overlay indicator that visualizes a specific four-phase ICT trading setup — Sweep, Break of Structure, Zone identification, and Confluence scoring — applied to NQ/MNQ futures. The correct implementation approach is a single `.pine` file organized into 13 logical sections, using v6 user-defined types (UDTs) for the SSR state machine, array-managed drawing pools to stay within TradingView's hard limits, and multi-timeframe data via `request.security()` for 4H bias and 1H structure. The indicator must operate as a sequential state machine: each phase gates the next, with hard invalidation conditions (30-minute BOS timeout, zone mitigation tracking). This is not a generic ICT/SMC tool — the sequential phase-gate logic is the primary differentiator over publicly available indicators.
+This milestone adds two components to an existing, fully-working 1505-line Pine Script v6 indicator: a signal layer (buy/sell arrows plus alertcondition() calls wired to the SSR state machine's four-phase completion event) and a companion strategy() script (a separate .pine file that replicates the full SSR detection pipeline to enable Strategy Tester backtesting). The core challenge is not the complexity of individual API calls — alertcondition(), label.new(), strategy.entry(), and strategy.exit() are each straightforward — but precision: the signal must hook into the correct execution-order slot inside the existing state machine, and the companion strategy must replicate the indicator's detection logic verbatim without simplification. Any deviation silently corrupts either alert reliability or backtest validity.
 
-The key architectural constraint is Pine Script's single-file execution model with strict resource ceilings: 500 boxes, 500 lines, 500 labels, and roughly 40 `request.security()` calls per script. All detection logic must run on confirmed (closed) bars only to prevent repainting. MTF calls must be unconditional at the top of the script. NQ futures session boundaries require explicit `"America/New_York"` timezone handling in all `time()` function calls to handle ET/CT offset and DST transitions correctly. These constraints must be baked in from the start — retrofitting them is expensive.
+The recommended approach is a strict two-phase build. Phase A modifies the existing indicator file with four targeted insertions: add a toggle input, declare two signal boolean vars, insert the signal fire block between line 1235 (confluence block end) and line 1239 (bosConfirmed := false reset), and place two unconditional alertcondition() calls at script scope. Phase B creates NQ_SSR_Strategy.pine as a copy-and-extend of the indicator — Sections 1-8 are the indicator's detection logic stripped of all drawing calls, Section 9 is the new strategy.entry()/strategy.exit() block. The strategy is not a rewrite of SSR logic; it is the indicator's logic in a different compilation context. Completing Phase A before Phase B is non-negotiable: visual validation of signal arrows on chart confirms the detection hook is correct before that logic is duplicated into the strategy file.
 
-The highest implementation risks are: (1) repainting from unconfirmed HTF bars producing live signals that disappear, (2) drawing object accumulation silently breaking the visual on low timeframes, and (3) session timezone errors corrupting PDH/PDL/ONH/ONL levels. All three are established, well-understood Pine Script pitfalls with clear prevention patterns. Building the foundation layer (drawing pools, session detection, confirmed-bar discipline) before any feature work eliminates most of the risk surface.
+The top risk category is silent misconfiguration. alertcondition() firing on every bar the condition remains true (not just the transition bar), strategy.entry() executing after bosConfirmed is reset (producing zero fills), strategy() omitting session gates (inflating backtest win rate), and stop loss referencing sweepExtremePrice instead of fibSweepExtreme (the former is na at entry time) — each of these compiles cleanly and runs without error, but produces wrong output. Prevention requires edge-trigger discipline, strict block ordering, verbatim replication of session gates, and not-na guards before placing orders. All four are documented with prevention code in PITFALLS.md.
 
 ## Key Findings
 
 ### Recommended Stack
 
-Pine Script v6 is the only viable language — it is the sole language TradingView supports, and v6 specifically adds UDTs (`type` keyword), method syntax, and improved array/matrix APIs that map cleanly onto the SSR state machine and drawing pool patterns. The `indicator()` declaration (not `strategy()`) is correct because the project requires no auto-execution, no P&L panels, and minimal overhead. VWAP should use `ta.vwap` for simplicity, but the futures-specific VWAP anchor ambiguity (Globex session vs. RTH session) requires verification and explicit documentation for the trader. Development requires no toolchain: write in the TradingView Pine Script editor, run on `CME_MINI:NQ1!` or `MNQ1!` with the chart timezone set to America/New_York.
+The v1.1 milestone requires no new technology beyond what is already in the v1.0 indicator. All new API calls are from the Pine Script v6 standard library. See STACK.md for full parameter tables with rationale.
 
-**Core technologies:**
-- Pine Script v6: Entire indicator — only language supported; v6 UDTs are required for clean SSR state machine implementation
-- `indicator()` with `overlay=true`: Correct script type — draws on price chart, no P&L panel, no strategy overhead
-- `request.security()` with tuple returns: MTF data access for 4H structure and 1H BOS — must be unconditional at script top level
-- `ta.vwap`: Session VWAP — built-in is session-aware; verify RTH vs. Globex anchor for futures
-- v6 UDTs (`type SsrSetup`): State machine tracking — cleaner and less error-prone than parallel `var float` declarations
-- `var array<box/line/label>`: Drawing pool management — required to stay within 500-object limits
+**Core additions:**
+- `alertcondition(condition, title, message)`: Registers named, user-selectable alert conditions in TradingView's alert dialog. Must appear at unconditional script scope. Two calls required — one per direction. The condition argument must be an edge-trigger boolean, not a persistent state check.
+- `label.new()` with `label.style_arrowup` / `label.style_arrowdown`: Buy/sell arrow markers. Already in use for BOS/sweep labels. Push into a dedicated `signalLabelPool` (cap=20) rather than the shared `labelPool` to prevent FIFO eviction of sweep and BOS labels.
+- `strategy()` declaration with `commission_type=strategy.commission.cash_per_contract`, `commission_value=4.20` (conservative MNQ round-trip), `slippage=2` (2 ticks), `pyramiding=0`, `calc_on_every_tick=false`. Each parameter is set conservatively — underestimating costs produces misleading backtest results.
+- `strategy.entry()` / `strategy.exit()` with `stop=fibSweepExtreme +/- 2` and `limit=zoneMidpoint + 2 * riskDist` (2R target). Must reference fibSweepExtreme, not sweepExtremePrice — the latter is cleared to na before the entry block executes.
+- `strategy.close_all()` on a hard-close session window (15:00 CT / 16:00 ET) to enforce the end-of-day flat rule.
+
+**Critical version constraint:** Pine Script v6. The indicator declares `//@version=6`; the strategy must match. Verify `alertcondition()` and `strategy()` parameter names against https://www.tradingview.com/pine-script-reference/v6/ before code generation — training data cutoff is August 2025.
 
 ### Expected Features
 
-The SSR indicator has a well-defined feature set derived directly from the strategy document. The ecosystem benchmark is ICT Concepts by LuxAlgo, which draws FVGs, OBs, and BOS but does NOT implement sequential phase-gate logic. Every feature the strategy requires is implementable in Pine Script v6.
+**Must have — signal layer (table stakes):**
+- Buy arrow (green, arrowup style) below signal bar on SSR long confirmation
+- Sell arrow (red, arrowdown style) above signal bar on SSR short confirmation
+- Edge-trigger firing: arrow draws exactly once on the bar ssrConfStatus transitions to CONFIRMED, never on subsequent bars while the status persists
+- alertcondition() for buy signal — separate wirable condition in TradingView alert dialog
+- alertcondition() for sell signal — separate call with distinct title so trader can assign different sounds or webhook targets
+- showSignals toggle input — consistent with v1.0's 8-toggle pattern; controls arrow visibility only, not alertcondition() registration
 
-**Must have (table stakes):**
-- FVG visualization — core ICT concept; every SMC indicator draws FVGs; users expect consistent bull/bear color-coding
-- Order Block identification — second most expected ICT element; mark last opposing candle before BOS with zone box and midpoint
-- BOS lines with directional labels — shift confirmation; must be 5M close-confirmed (no wick-only BOS)
-- Liquidity sweep detection — the SSR trigger; requires wick-through + reversal-within-N-candles confirmation filter
-- Key reference levels (PDH/PDL/ONH/ONL/VWAP) — the sweep targets; without them sweep detection has nothing to sweep
-- Session time boundary display — London-NY Overlap and NY Open windows; gating condition for all SSR logic
-- Visual on/off toggles per component — expected in all production SMC indicators
-- Directional color-coding — universal convention: bull=green, bear=red across all zone types
+**Must have — strategy layer (table stakes):**
+- strategy() declaration with initial_capital=50000, commission per contract, slippage, pyramiding=0
+- Session filter: no entries during Midday Chop (11:00-13:30 ET) or overnight
+- Entry at zoneMidpoint (limit order), stop at fibSweepExtreme +/- 2 points, take profit at 2R
+- Hard close at 16:00 ET via strategy.close_all()
+- barstate.isconfirmed gate on all strategy.entry() calls (prevents lookahead bias)
+- not na() guard on zoneMidpoint and fibSweepExtreme before placing orders
 
 **Should have (differentiators):**
-- SSR setup status panel — 4-phase sequential tracker showing current phase, invalidation state; not present in any public SMC indicator
-- HTF bias dashboard — 4H structure + 1H BOS + VWAP in one glanceable table; eliminates timeframe-flipping
-- Sweep confirmation with wick-through + reversal filter — dramatically reduces false signals vs. generic level-touch detection
-- Zone confluence scoring — VWAP proximity, Fib 50-79% range, HTF OB overlap; only marks setup valid at confluence_count >= 1
-- BOS 30-minute timeout/invalidation — auto-clears stale sweep signals; prevents chart clutter
-- Breaker Block identification — third-priority zone type (former S/R flip); less common in free indicators
+- Structured alert message with ticker, bar time, zone midpoint, and stop reference — enables webhook-to-journal integration
+- Signal label text showing zone midpoint and confluence count ("SSR BUY | 19875.50 | Conf:2") — communicates setup quality at a glance; requires promoting confluenceCount from a local variable to var int ssrConfluenceCount
+- Daily trade count gate (max 3) in strategy — matches strategy document rule
+- Consecutive loss gate (max 2) in strategy — prevents drawdown understatement in backtest
+- configSignalSession input — optionally restricts signal arrows to primary sessions
 
-**Defer (v2+):**
-- TradingView alert system — explicitly out of scope in PROJECT.md; defer until visual validation complete
-- Volatility regime label (ATR-based) — useful for position sizing but not required for setup detection
-- News event no-trade zone marker — no native calendar API in Pine Script; manual input workaround acceptable for v1
-- Swing point HH/HL/LH/LL labeling — useful structural context but HTF bias result is what the trader acts on
-- Automated execution / strategy mode — explicitly out of scope; regulatory risk, different execution model
+**Defer to v2+:**
+- Break-even stop move at 1R — adds complexity; validate base backtest results first
+- Custom metrics table (table.new() in strategy) — built-in Strategy Tester panel covers win rate, profit factor, and max drawdown
+- Per-session performance breakdown — post-validation analysis tool
+- Partial exits (50/25/25) — adds complexity without improving signal quality assessment for the validation phase
 
 ### Architecture Approach
 
-The indicator is a single `.pine` file organized into 13 sections with comment banners: Inputs, Constants, MTF Data Requests, Session and Key Levels, Swing Point Detection, Sweep Detection, BOS Detection, FVG Detection, OB Detection, Confluence Scoring, HTF Bias Engine, Drawing Management, and Labels/Table. Data flows in one direction through a detection pipeline — raw OHLC flows through each detection stage, and Drawing Management is the terminal consumer that never feeds back. All `request.security()` calls must appear unconditionally in Section 3 regardless of user toggle settings. All detection logic in Sections 5-10 must execute only inside `barstate.isconfirmed` guards. The state machine in Section 7 (BOS) controls which stages are active; phases advance only forward and reset on timeout or explicit invalidation.
+The indicator and strategy are Pine Script compilation units with no runtime connection — Pine Script has no private module import system, so the strategy cannot reference the indicator's variables. The indicator file receives four targeted additions to wire the signal layer. The strategy file is the indicator's detection pipeline (Sections 1-8, stripped of drawing calls) plus a new Section 9 for order execution. This copy-and-extend model is the only viable architecture given the Pine constraint. Any attempt to "simplify" the detection logic for the strategy version makes the backtest test a different signal than the indicator displays, destroying its value as a validation tool.
 
 **Major components:**
-1. Foundation (Inputs + Constants + Session/Key Levels + VWAP) — configuration and reference data; no dependencies; must be built first
-2. MTF Layer (MTF Data Requests + HTF Bias Engine) — 4H structure and 1H BOS via `request.security()`; depends on Foundation
-3. Detection Layer (Swing + Sweep + BOS) — the SSR phase 1 and 2 state machine; depends on Foundation
-4. Zone Layer (FVG + OB Detection) — SSR phase 3; depends on Detection Layer having established `bos_bar`
-5. Scoring Layer (Confluence) — SSR phase 4; depends on Zone Layer and MTF Layer
-6. Presentation Layer (Drawing Management + Labels/Table) — terminal consumer; depends on all above
+1. **Signal edge-trigger (new, inside existing indicator file)** — Converts the persistent ssrConfStatus state into a single-bar boolean pulse using a prevSsrConfirmed latch. The pattern mirrors the existing bosConfirmed pulse. This is the correctness foundation for all downstream signal behavior.
+2. **Signal drawing layer (new, inside existing indicator file)** — label.new() calls with arrowup/arrowdown styles, positioned at bar low/high of signal bar, pushed to a dedicated signalLabelPool (cap=20, separate from shared labelPool).
+3. **alertcondition() declarations (new, inside existing indicator file)** — Two unconditional top-level calls referencing buySignal/sellSignal. Cannot appear inside any conditional block; the condition argument is the gate.
+4. **NQ_SSR_Strategy.pine — detection replication (new file, Sections 1-8)** — Verbatim copy of indicator detection logic (MTF requests, session gates, swing points, sweep state machine, BOS detection, zone scan, confluence scoring) with all label/box/line drawing calls removed. The ssrConfStatus reset timing must be replicated exactly.
+5. **NQ_SSR_Strategy.pine — order execution (new file, Section 9)** — strategy.entry()/strategy.exit() placed inside the bosConfirmed pulse block, before the bosConfirmed := false reset. Entry at zoneMidpoint, stop at fibSweepExtreme +/- 2, TP at 2R, hard close at EOD.
+
+**Key dependency:** Phase A must be completed and visually validated on chart before Phase B begins. Signal arrows in the indicator confirm the detection hook is correctly wired. If arrows appear on wrong bars, the strategy would enter on wrong bars too — and that failure would be invisible until manual trade-by-trade comparison.
 
 ### Critical Pitfalls
 
-1. **Repainting from unconfirmed HTF bars** — Always use `lookahead=barmerge.lookahead_off` and gate HTF reads on confirmed bars. An HTF bias that flips mid-session and retracts when the 4H bar closes is the most damaging failure mode: the indicator looks perfect on history but is unreliable live.
+1. **alertcondition() fires on every bar the condition is true, not just the first** — ssrConfStatus stays CONFIRMED across multiple bars. Use an edge-trigger: `confJustConfirmed = ssrConfStatus == "CONFIRMED" and not prevSsrConfirmed`. Without this, the trader receives 10-20 push notifications for a single setup. The same edge-trigger must gate the signal arrow drawing.
 
-2. **Drawing object accumulation hitting the 500-object limit** — Implement array-based FIFO deletion pools in Phase 1, before any feature work. Each drawing type gets its own `var array<box/line/label>`. On every creation event, shift-delete from the front when the array exceeds the configured max. Retrofitting this into an existing codebase is painful.
+2. **strategy.entry() placed after bosConfirmed := false reset — zero trades result** — The strategy must place strategy.entry() INSIDE the bosConfirmed pulse block, BEFORE the reset on line 1239. One line of ordering difference produces zero fills in the Strategy Tester with no compiler error or warning.
 
-3. **NQ session timezone errors (ET vs. CT, DST)** — Always pass `"America/New_York"` as the timezone argument to all `time()` calls. Never use the `hour` built-in alone for session gating on CME futures. Write a session-time utility function once and test it across a DST boundary before building anything on top of it.
+3. **Stop loss uses sweepExtremePrice (na at entry time) instead of fibSweepExtreme (preserved)** — sweepExtremePrice is cleared to na at indicator line 911. fibSweepExtreme is the preserved copy (line 907). Using sweepExtremePrice in strategy.exit(stop=...) silently places no stop loss — trades run indefinitely through the backtest history.
 
-4. **FVG and OB detection using unconfirmed current-bar values** — All pattern detection must run inside `barstate.isconfirmed`. The `high[0]` / `low[0]` values mid-bar will cause FVG boxes to appear and then vanish on candle close. Establish confirmed-bar discipline as a hard rule in Phase 1.
+4. **Strategy omits session gates — backtest enters during Midday Chop, inflating win rate** — Session gate booleans must be replicated verbatim from the indicator source. Do not reconstruct session time() expressions from memory; copy them with the exact timezone strings.
 
-5. **Duplicate BOS signals from level-based conditions** — Use edge-triggered detection (`close > swing_high and close[1] <= swing_high` or `ta.crossover()`) rather than a persistent level check. A level-based condition fires on every bar while price is above the level, producing stacked duplicate BOS arrows that exhaust the drawing budget within a single session.
+5. **Signal arrow labels pushed into shared labelPool deplete sweep/BOS labels** — The shared labelPool has a FIFO cap (MAX_LEVEL_LABELS=35). Adding signal arrows to this pool causes sweep and BOS labels to disappear via FIFO eviction. Dedicate a separate signalLabelPool (cap=20) before drawing the first signal arrow.
 
 ## Implications for Roadmap
 
-Based on the architectural dependency graph and pitfall phase-mapping, a 6-phase build order is recommended:
+The dependency structure is rigid and enforces a two-phase build. Signal layer hooks and edge-trigger discipline must be established in Phase A and visually validated before any Phase B strategy code is written. Phase B is a copy-and-extend of Phase A's validated detection state.
 
-### Phase 1: Foundation — Drawing Infrastructure, Session, and Reference Levels
-**Rationale:** All other components depend on session detection and drawing pools. Building drawing management and key level computation first establishes the safety patterns (array deletion, confirmed-bar discipline, ET timezone) that prevent the three most expensive pitfalls. The architecture research explicitly flags: establish the array-deletion pattern and session-time utility before any feature work.
-**Delivers:** Working PDH/PDL/ONH/ONL lines on the chart, correct session boundary shading, VWAP line, drawing pool architecture in place, indicator scaffold with all `max_X_count` parameters declared.
-**Addresses features:** Key reference level overlays, session time boundary display, visual toggle infrastructure, VWAP.
-**Avoids:** Pitfall 2 (drawing limits), Pitfall 3 (ET/CT timezone), Pitfall 7 (lookback timeout), Pitfall 13 (overlay parameter).
+### Phase A: Signal Layer (indicator file modifications)
 
-### Phase 2: MTF Bias Engine
-**Rationale:** HTF bias data from 4H and 1H is needed by both the Confluence Scoring layer and the dashboard table. Establishing confirmed-bar MTF patterns here, as a standalone module with no detection dependencies, makes the repainting pitfall visible early when there is nothing else on the chart to mask it.
-**Delivers:** HTF bias dashboard table (4H BULLISH/BEARISH/NEUTRAL, 1H BOS direction, VWAP positioning), all `request.security()` calls consolidated into tuple returns.
-**Addresses features:** HTF bias dashboard.
-**Avoids:** Pitfall 1 (repainting), Pitfall 5 (MTF call count), Pitfall 6 (VWAP anchor).
+**Rationale:** Signal arrows are the correctness oracle for the strategy. Visual validation of Phase A on chart confirms the detection hook is correctly wired before that hook is duplicated into the strategy file. Phase A is also lower risk — four targeted insertions that add to the existing file without modifying detection logic.
 
-### Phase 3: Sweep Detection and BOS State Machine (SSR Phases 1-2)
-**Rationale:** Sweep and BOS together form the gate that determines when Zone Layer logic activates. They must be built and validated as a unit — BOS detection only activates after a confirmed sweep, and the 30-minute timeout is owned by the BOS phase. Getting `sweep_bar` and `bos_bar` accurate before building FVG/OB prevents the downstream zone detection from scanning the wrong candle range.
-**Delivers:** Sweep markers (wick-through + reversal filter), BOS lines with directional labels, 30-minute timeout invalidation, SSR phase variable tracking (phase 0-2).
-**Addresses features:** Liquidity sweep detection, BOS detection, BOS timeout/invalidation.
-**Avoids:** Pitfall 4 (unconfirmed bar values), Pitfall 9 (duplicate BOS signals), Pitfall 14 (sweep confirmation off-by-one).
+**Delivers:** Buy/sell arrows on chart at SSR confirmation bars; alertcondition() wiring for push/email notifications; signal toggle input consistent with existing UX.
 
-### Phase 4: Zone Detection — FVG and Order Block (SSR Phase 3)
-**Rationale:** FVG and OB detection both depend on `bos_bar` being accurate (they scan the `[sweep_bar, bos_bar]` range). Building them only after Phase 3 is validated prevents wasted iteration. OB invalidation logic (mitigation tracking and deletion) must be built in the same phase as OB creation — it cannot be deferred.
-**Delivers:** FVG boxes (bullish/bearish, color-coded), OB zone boxes with midpoint lines, OB mitigation/deletion logic, SSR phase variable advances to phase 3.
-**Addresses features:** FVG visualization, Order Block identification.
-**Avoids:** Pitfall 8 (OBs that never disappear), Pitfall 4 (confirmed-bar discipline on 3-candle FVG pattern).
+**Addresses (from FEATURES.md):** All signal-layer table-stakes features; structured alert message (differentiator).
 
-### Phase 5: Confluence Scoring and SSR Status Panel (SSR Phase 4)
-**Rationale:** Confluence scoring is the final gate before a setup is marked valid. It aggregates VWAP proximity, Fib 50-79% range check, and HTF OB overlap — requiring data from Foundation (VWAP), MTF Layer (HTF OB), and Zone Layer (zone bounds). The SSR setup status panel is the product's key differentiator and belongs here as the visual representation of the complete state machine.
-**Delivers:** Confluence count per zone, `setup_valid` flag, SSR status panel table (4-phase sequence display), valid setup marker on chart.
-**Addresses features:** Zone confluence scoring, SSR setup status panel.
-**Avoids:** Pitfall 12 (incorrect Fibonacci swing points — document which swing points the Fib calculation uses and manually verify against 3 setups before shipping).
+**Avoids (from PITFALLS.md):**
+- Pitfall 1: Edge-trigger pattern (prevSsrConfirmed latch) established before wiring alertcondition()
+- Pitfall 4: Dedicated signalLabelPool created before first signal arrow is drawn
+- Pitfall 11: alertcondition() placed at unconditional script scope, not inside if showSignals block
+- Pitfall 14: Toggle tooltip documents that it controls arrows only, not alert registration
 
-### Phase 6: Polish, Toggles, and Validation
-**Rationale:** Input toggles (show/hide per component) and final visual polish are lowest-risk changes and belong last, after all detection logic is validated. This phase also covers multi-timeframe chart testing (5M, 15M, 1H) and DST boundary verification.
-**Delivers:** All input toggle controls wired to drawing visibility, final color palette and label styling, performance validation on 1M chart, DST boundary test, indicator ready for daily use.
-**Addresses features:** Visual on/off toggles per component, directional color-coding consistency, multi-timeframe adaptive behavior.
-**Avoids:** Pitfall 10 (v5 tutorial code creeping in during polish).
+**Build steps (ordered by dependency):**
+1. Add showSignals toggle input — zero risk, no effect on existing logic
+2. Declare var bool buySignal and var bool sellSignal — inert until assigned
+3. Insert signal fire block after line 1235, before line 1239 — medium risk, touching the confluence block; test bosConfirmed := false still fires correctly afterward
+4. Add two unconditional alertcondition() calls at script scope
+5. Visual validation: arrows appear only on SSR confirmation bars, only during valid sessions; alert dialog shows both conditions as separate wirable options
+
+**Research flag:** Standard patterns — no additional research needed. All APIs and exact line numbers documented in STACK.md and ARCHITECTURE.md.
+
+### Phase B: Companion Strategy File
+
+**Rationale:** Strategy file depends on Phase A validation. It is the highest-effort work (4-8h for detection replication alone) and the highest-risk phase because simplification of detection logic silently breaks backtest validity. Any divergence between indicator signals and strategy entries becomes visible only during manual comparison of chart markers — catching it requires running both scripts on the same chart simultaneously.
+
+**Delivers:** NQ_SSR_Strategy.pine loadable in TradingView Strategy Tester showing P&L, win rate, profit factor, and max drawdown for the SSR setup over historical NQ/MNQ data.
+
+**Addresses (from FEATURES.md):** All strategy-layer table-stakes features; daily trade count gate and consecutive loss gate (differentiators); hard close at EOD.
+
+**Avoids (from PITFALLS.md):**
+- Pitfall 2: barstate.isconfirmed gate on all strategy.entry() calls
+- Pitfall 3: strategy.entry() placed before bosConfirmed := false reset
+- Pitfall 5: Session gates replicated verbatim from indicator source
+- Pitfall 6: commission_type=cash_per_contract, commission_value=4.20, slippage=2
+- Pitfall 7: not na(zoneMidpoint) and not na(fibSweepExtreme) guard before entry
+- Pitfall 10: Full detection pipeline copied verbatim, not simplified
+- Pitfall 12: calc_on_every_tick=false in strategy() declaration
+- Pitfall 13: Stop uses fibSweepExtreme (preserved at line 907), not sweepExtremePrice (cleared at line 911)
+
+**Build steps (ordered by dependency):**
+1. Scaffold strategy() declaration with all commission/slippage/pyramiding parameters
+2. Replicate MTF data requests (copy from indicator lines 52-91)
+3. Replicate session detection and key levels (copy from indicator lines 93-393, remove drawing calls)
+4. Replicate sweep state machine (copy from indicator lines 569-814, remove drawing calls)
+5. Replicate BOS detection (copy from indicator lines 816-915, remove drawing calls) — the fibSweepExtreme preservation block at line 907 is critical; do not omit it
+6. Replicate zone scan and confluence scoring (copy from indicator lines 946-1240, remove drawing calls)
+7. Add strategy entry/exit block inside bosConfirmed pulse, before reset
+8. Add hard close (strategy.close_all() at 15:00 CT)
+9. Add daily trade count gate and consecutive loss gate
+10. Backtest validation on 5M NQ1! / MNQ1!, 2+ years of history; confirm entry triangles align with indicator signal arrows on same chart
+
+**Research flag:** Spot-check strategy() parameter names (commission_type, commission_value, calc_on_every_tick) against the current Pine Script v6 reference before Step 1. Also verify current CME MNQ commission rates at https://www.cmegroup.com/trading/fees.html before finalizing commission_value. Both are MEDIUM confidence from training data.
 
 ### Phase Ordering Rationale
 
-- Foundation first because drawing pools and session detection have zero dependencies but are prerequisites for everything else. Pitfalls 2, 3, and 4 are all foundational — addressing them in Phase 1 removes them as failure modes for all subsequent phases.
-- MTF Layer second because it has no detection dependencies and surfaces the repainting pitfall early with maximum visibility. If HTF bias is wrong, it is immediately obvious on an otherwise empty chart.
-- Sweep and BOS before FVG/OB because the zone scan range (`sweep_bar` to `bos_bar`) is an output of Phase 3. Building zones before this is confirmed means any error in BOS detection corrupts zone detection silently.
-- Confluence and status panel last in the detection chain because they are pure consumers: they aggregate outputs from all prior phases and produce the final setup signal.
-- Polish last because toggles and cosmetics are the safest changes and should not block functional validation.
+- Phase A before Phase B: Phase B is a copy of Phase A's detection hook. Validate the hook before duplicating it.
+- Within Phase A, toggle before vars before signal block before alertcondition(): each step depends on the previous. The alertcondition() calls reference buySignal/sellSignal which must be declared and assigned first.
+- Within Phase B, detection sections in indicator order: the execution order of the strategy script must mirror the indicator. Zone scan depends on bosConfirmed; confluence depends on zone scan; entry depends on confluence. Building out of order silently produces wrong state.
+- Hard close and trade gates after basic entry/exit: these are guards layered on a working base system. Adding them before the base is validated obscures whether failures are in the base or the guard logic.
 
 ### Research Flags
 
-Phases likely needing deeper research during planning:
-- **Phase 2 (MTF Bias Engine):** The exact behavior of `request.security()` with tuple returns and confirmed-bar patterns in Pine v6 should be verified against current TradingView docs. The `~40 call limit` figure is from training data and needs confirmation.
-- **Phase 5 (Confluence Scoring):** Fibonacci 50-79% range calculation requires agreeing on the exact swing point definition from the strategy document. Verify manually against 3+ known setups before trusting automation. VWAP anchor decision (RTH vs. Globex) needs explicit confirmation with the trader before implementation.
+Needs spot-check before implementation:
+- **Phase B (strategy() declaration):** Verify exact parameter names for commission_type, commission_value, calc_on_every_tick against https://www.tradingview.com/pine-script-reference/v6/. MEDIUM confidence — API has been stable but names changed between Pine v4 and v5; possible v6 changes exist.
+- **Phase B (commission value):** Verify current CME MNQ exchange fee schedule at https://www.cmegroup.com/trading/fees.html. The $4.20 round-trip figure is conservative-directional but not confirmed current.
 
-Phases with standard patterns (skip research-phase):
-- **Phase 1 (Foundation):** Drawing pool patterns, session time() syntax, and PDH/PDL incremental tracking are well-documented Pine Script v6 patterns. No novel research needed.
-- **Phase 3 (Sweep/BOS):** Edge-triggered BOS detection and sweep confirmation patterns are directly specified in the strategy document. Standard Pine implementation.
-- **Phase 4 (FVG/OB):** 3-candle FVG detection and OB identification are established ICT patterns with clear implementation in Pine. The mitigation tracking uses the same array-pool pattern from Phase 1.
-- **Phase 6 (Polish):** Input controls and visual styling are standard Pine Script settings.
+Standard patterns (skip additional research):
+- **Phase A (label.new() signal arrows):** label.style_arrowup/arrowdown with y=low/high is standard Pine pattern already in use in the indicator. No research needed.
+- **Phase A (alertcondition() top-level scope):** Documented Pine Script behavior; confirmed by a well-known "should be called at top level" compiler error. No ambiguity.
+- **Phase B (strategy.entry() / strategy.exit() with stop + limit):** Standard Pine strategy API. High confidence on structure and parameter names.
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | MEDIUM | Pine v6 as target is confirmed from PROJECT.md (HIGH). Drawing limits (500/type), MTF call budget (~40), and specific v6 API details are from training data through Aug 2025 — verify against current TradingView docs before relying on exact numbers. |
-| Features | MEDIUM | Feature requirements derived from NQ_Strategy_ClaudeCode.md (HIGH confidence primary source) and ICT/SMC ecosystem knowledge from training data (MEDIUM). Comparable indicators (LuxAlgo) confirmed as benchmark; verify current TradingView library state. |
-| Architecture | HIGH | Pine Script v6 architecture patterns (single-file, `var` arrays, unconditional MTF, `barstate.isconfirmed`) are well-established, consistent across documentation and community practice. The 13-section layout and component dependency graph are directly supported by Pine's execution model. |
-| Pitfalls | MEDIUM-HIGH | Core pitfalls (repainting, drawing limits, ET/CT timezone, confirmed-bar, duplicate BOS) are reproducible, well-understood Pine Script failure modes with clear prevention patterns. Exact limit values (500 drawings, ~40 MTF calls) need verification against current docs. |
+| Stack | MEDIUM-HIGH | alertcondition(), strategy(), label.new() API patterns are HIGH confidence; commission_type exact parameter name is MEDIUM — verify before use |
+| Features | HIGH | Derived from direct source audit of NQ_SSR_Indicator.pine and authoritative PROJECT.md / NQ_Strategy_ClaudeCode.md; no feature ambiguity |
+| Architecture | HIGH | Derived from reading all 1505 lines of the indicator source; execution order documented with exact line numbers; no inference required |
+| Pitfalls | HIGH | All critical pitfalls derived from Pine Script's documented behavior and direct source analysis; each is verifiable in the source |
 
-**Overall confidence:** MEDIUM
+**Overall confidence:** HIGH
 
 ### Gaps to Address
 
-- **Drawing and MTF call limits:** The 500 boxes/lines/labels limit and ~40 `request.security()` call limit are from training data. Verify both against current TradingView Pine Script v6 documentation at https://www.tradingview.com/pine-script-docs/ before finalizing the drawing budget and MTF architecture. If limits differ, update the budget allocation in ARCHITECTURE.md.
-- **VWAP anchor for NQ futures:** Confirm with the trader whether VWAP should anchor at Globex open (6pm ET) or RTH open (9:30am ET). This affects the `ta.vwap` vs. custom VWAP decision and the confluence scoring logic. Must be resolved before Phase 2.
-- **Fibonacci swing point definition:** The strategy document defines confluence as the zone falling in the "50-79% retracement of the impulse leg." The exact impulse leg definition (sweep extreme to BOS candle) needs manual validation against 3-5 historical setups before automating. Flag for Phase 5 planning.
-- **Pine Script v6 post-Aug 2025 changes:** Any API changes between training data cutoff (Aug 2025) and today (March 2026) are unknown. Spot-check the v6 release notes for array, UDT, and `request.security()` changes before implementation.
+- **strategy() API parameter names:** commission_type, commission_value, and calc_on_every_tick should be verified against the Pine Script v6 reference before code generation. Risk is low (stable API) but non-zero. Handle by opening the reference page for strategy() before writing the declaration.
+- **Actual broker commission rates:** The $4.20 round-trip figure is a conservative high-end estimate for MNQ. Document in the strategy script that commission_value should be updated to match the trader's actual broker rate before using backtest results for prop firm analysis.
+- **confluenceCount variable scope:** confluenceCount is currently a local variable inside the Phase 5 confluence block (indicator line ~1179). It must be promoted to var int ssrConfluenceCount to be accessible in the signal label text. Audit all references to confluenceCount in the Phase 5 block before the Phase A Step 3 insertion to avoid breaking existing confluence logic.
+- **label budget after signalLabelPool addition:** The indicator currently uses approximately 80 labels, well under the 500-label limit. Verify the indicator() max_labels_count parameter covers both pools before adding signalLabelPool. Low risk but check the indicator() declaration before writing the pool.
 
 ## Sources
 
 ### Primary (HIGH confidence)
-- `.planning/PROJECT.md` — Pine Script v6 target, indicator vs. strategy decision, out-of-scope features
-- `NQ_Strategy_ClaudeCode.md` — Full SSR strategy definition, session times (ET), four-phase logic, confluence rules, invalidation conditions
+- `NQ_SSR_Indicator.pine` — full source read, 1505 lines; variable names, line numbers, and execution order verified directly (ground truth)
+- `.planning/PROJECT.md` — v1.1 milestone feature requirements and architectural decisions
+- `NQ_Strategy_ClaudeCode.md` — entry/stop/target rules, session windows, daily limits, account parameters
+- `.planning/REQUIREMENTS.md` — ALRT-01/02, ENTR-01/02 requirement IDs
 
-### Secondary (MEDIUM confidence)
-- Pine Script v6 Language Reference and User Manual (training knowledge through Aug 2025) — drawing limits, MTF patterns, `barstate.isconfirmed`, `ta.pivothigh/pivotlow` lag behavior, UDT syntax
-- ICT/SMC indicator ecosystem (training knowledge through Aug 2025) — comparable indicators (LuxAlgo ICT Concepts, SMC), feature conventions, color coding standards
-- TradingView community practice — drawing pool patterns, FIFO array management, confirmed-bar discipline
+### Secondary (MEDIUM-HIGH confidence)
+- Pine Script v6 Language Reference Manual — alertcondition(), strategy(), strategy.entry(), strategy.exit(), barstate.isconfirmed, label.new() API signatures (training data through August 2025; verify at https://www.tradingview.com/pine-script-reference/v6/)
+- Pine Script v6 User Manual — confirmed: no module/import system for private scripts; alertcondition() top-level scope requirement; calc_on_every_tick behavior
 
-### Tertiary (LOW-MEDIUM confidence)
-- ICT/SMC Pine Script public GitHub repositories — implementation patterns for FVG, OB, BOS; not verified against current TradingView version
+### Tertiary (MEDIUM confidence, verify before use)
+- CME Group fee schedule — MNQ exchange fee components for commission_value calculation (verify at https://www.cmegroup.com/trading/fees.html)
+- Community best practice — alertcondition() vs alert() distinction; one-bar pulse pattern; strategy() commission_type for futures
 
 ---
-*Research completed: 2026-03-15*
+*Research completed: 2026-03-22*
 *Ready for roadmap: yes*

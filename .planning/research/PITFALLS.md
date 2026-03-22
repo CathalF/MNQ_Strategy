@@ -1,184 +1,356 @@
-# Domain Pitfalls: TradingView Pine Script ICT/SMC Indicator Development
+# Domain Pitfalls: Signals + Strategy() Addition to NQ SSR Pine Script v6 Indicator
 
-**Domain:** Pine Script v6 visual indicator — ICT/SMC concepts (SSR, FVG, OB, BOS, liquidity sweeps)
-**Project:** NQ SSR TradingView Indicator
-**Researched:** 2026-03-15
-**Confidence:** MEDIUM-HIGH (training data through Aug 2025; web verification blocked)
+**Domain:** Pine Script v6 — Adding alertcondition() signals and companion strategy() to existing SSR state machine indicator
+**Project:** NQ SSR TradingView Indicator v1.1
+**Researched:** 2026-03-22
+**Confidence:** HIGH (training data through Aug 2025; web verification unavailable — findings derived from Pine Script v6 documentation knowledge and direct analysis of the existing NQ_SSR_Indicator.pine source)
+
+**Scope of this document:** Pitfalls specific to v1.1 milestone work — adding buy/sell signal arrows, alertcondition(), and a companion strategy() script to the existing indicator. Generic Pine Script pitfalls are in the original PITFALLS.md dated 2026-03-15. This document supersedes and extends that file for the signals/strategy phase.
 
 ---
 
 ## Critical Pitfalls
 
-Mistakes that cause rewrites, broken visuals, or indicators that silently lie to the trader.
+Mistakes that silently lie to the trader, corrupt backtest results, or cause alerts to misbehave in live trading.
 
 ---
 
-### Pitfall 1: Repainting via request.security() with Non-Confirmed Bars
+### Pitfall 1: alertcondition() Fires on Every Bar the Condition is True (Not Just the First Bar)
 
-**What goes wrong:** `request.security()` called on a higher timeframe without `barstate.isconfirmed` or `lookahead=barmerge.lookahead_off` returns the *current, still-forming* HTF bar value. This means a 4H bias signal or 1H BOS direction that fires mid-bar will *disappear or flip* when that HTF bar closes differently. The indicator looks correct in hindsight on historical bars but lies in real-time.
+**What goes wrong:** `alertcondition()` is a declaration, not a trigger. The actual alert fires whenever TradingView evaluates the condition as `true` — which is every single bar during script execution, including every historical bar the script replays. If the signal condition (`setupValid`) remains `true` across multiple bars (e.g., the setup validated on bar N and the zone is still active on bar N+1, N+2, ...), TradingView will fire the alert on every one of those bars when the alert is "Once Per Bar Close" mode, or continuously in "Once Per Bar" mode.
 
-**Why it happens:** Pine Script's default `request.security()` behavior uses the current value of the expression on the higher timeframe, including the still-open bar. Developers test on chart replay or historical bars (all "confirmed") and never see the repaint.
+**Why it happens:** The existing SSR state machine sets `ssrConfStatus := "CONFIRMED"` once at the BOS bar and that status stays confirmed until a day rollover or new sweep replaces it. If the signal condition is written as `ssrConfStatus == "CONFIRMED"`, it evaluates true on potentially dozens of subsequent bars.
 
 **Consequences:**
-- HTF bias (4H HH/HL structure) flips and un-flips mid-session
-- 1H BOS direction signal triggers entry logic that evaporates 15 minutes later
-- Trader takes a trade based on bias that the indicator then retracts — no audit trail
-- Backtesting appears valid; live trading is unpredictable
+- Trader receives 10-20 push notifications for a single SSR setup
+- Alert log floods with duplicates, making it impossible to audit when actual setups occurred
+- In strategy() mode, duplicate signal = multiple entries on the same setup (position overrides or pyramiding)
 
 **Prevention:**
 ```pine
-// WRONG — repaints
-htf_high = request.security(syminfo.tickerid, "60", high)
+// WRONG — remains true for every bar after setup validates
+bool buySignal = ssrConfStatus == "CONFIRMED" and zoneSweepDirection == "BEARISH"
 
-// CORRECT — only uses confirmed (closed) HTF bars
-htf_high = request.security(syminfo.tickerid, "60", high[1], lookahead=barmerge.lookahead_on)
-// OR use barstate.isconfirmed pattern:
-htf_close = request.security(syminfo.tickerid, "240", close[barstate.isrealtime ? 1 : 0])
-```
-For the SSR indicator: all HTF bias reads (4H structure, 1H BOS) must use confirmed bars only. Accept the one-bar lag — it's correct behavior.
-
-**Detection (warning signs):**
-- HTF bias label changes color during live market hours without a new HTF bar closing
-- A BOS arrow appears, then disappears, on the same candle
-- Indicator behaves "perfectly" on history but gives confusing signals live
-
-**Phase that must address this:** Phase where `request.security()` is first introduced (MTF bias module). Establish the confirmed-bar pattern once and enforce it everywhere.
-
----
-
-### Pitfall 2: Drawing Object Accumulation — Hitting the 500-Object Hard Limit
-
-**What goes wrong:** Pine Script enforces hard limits per object type: boxes max 500, lines max 500, labels max 500 (as of Pine Script v5/v6). An indicator that creates FVG boxes, OB boxes, BOS lines, sweep labels, reference level lines, and confluence markers across a full chart history will silently stop drawing new objects once the limit is hit. Old objects persist; new ones simply don't appear. There is no runtime error.
-
-**Why it happens:** Developers create objects unconditionally inside the main bar loop without a deletion strategy. Each new FVG creates a box; 500 candles in, the chart fills up and new FVGs stop appearing without any indication.
-
-**Consequences:**
-- New FVGs, OBs, or BOS lines stop drawing on recent bars — looks like the indicator stopped working
-- The chart is cluttered with stale historical drawings that have already been mitigated/invalidated
-- Performance degrades as Pine Script tracks hundreds of invisible or irrelevant objects
-
-**Prevention:**
-- Maintain arrays of drawing object IDs and delete old ones as new ones are created
-- Set explicit `max_boxes_count`, `max_lines_count`, `max_labels_count` in the `indicator()` call
-- Use a configurable lookback window — only draw objects for the last N bars (e.g., 100 bars)
-- Delete FVG/OB boxes when price mitigates them (price trades through the zone)
-- For reference levels (PDH/PDL/ONH/ONL), delete the previous day's line when a new day starts
-
-```pine
-indicator("NQ SSR", max_boxes_count=200, max_lines_count=200, max_labels_count=100)
-
-// Pattern: rolling array deletion
-var box[] fvg_boxes = array.new_box()
-if array.size(fvg_boxes) >= 50
-    box.delete(array.shift(fvg_boxes))
-array.push(fvg_boxes, box.new(...))
-```
-
-**Detection (warning signs):**
-- FVG boxes appear on early chart history but not on recent candles
-- Adding a new session causes existing drawings to stop updating
-- Script runs fine on a 1-hour chart but stops drawing on a 1-minute chart (more bars = limit hit faster)
-
-**Phase that must address this:** Phase 1 (core drawing infrastructure). Establish the array-managed deletion pattern before building any visual features. Retrofitting this into an existing indicator is painful.
-
----
-
-### Pitfall 3: Session Time Handling for NQ Futures — ET vs UTC Confusion
-
-**What goes wrong:** NQ/MNQ is a CME futures product. Its "previous day" (PDH/PDL) and "overnight" (ONH/ONL) session boundaries are defined in US Eastern Time. TradingView stores all bar timestamps in UTC. Using `hour` and `minute` built-ins without explicit timezone context produces incorrect session boundaries — particularly dangerous around DST transitions (March and November) where ET shifts by one hour.
-
-**Why it happens:** Developers use `hour >= 9 and hour <= 16` assuming the chart displays local time, but Pine Script's `hour` variable returns the hour in the chart's exchange timezone — which for CME futures (GLBX) may be Chicago time (CT), not ET. Additionally, the overnight session for NQ spans midnight, making range detection logic that assumes "start < end" break silently.
-
-**Consequences:**
-- PDH/PDL calculated from wrong bar range (off by 1 hour, or capturing wrong session entirely)
-- ONH/ONL includes or excludes bars it shouldn't
-- Session-aware sweep logic fires at wrong times (e.g., "NY Open" sweep check runs an hour early)
-- During DST transition weeks, the indicator produces visibly wrong levels
-
-**Prevention:**
-```pine
-// Use explicit timezone for session string functions
-london_open  = time("1D", "0300-0800", "America/New_York")
-ny_open      = time("1D", "0930-1030", "America/New_York")
-rth_session  = time("1D", "0930-1600", "America/New_York")
-overnight    = time("1D", "1800-0930", "America/New_York")  // note: spans midnight
-
-// For PDH/PDL: track the prior RTH session high/low
-is_new_rth_day = ta.change(time("1D", "0930-1600", "America/New_York")) != 0
-```
-Always pass `"America/New_York"` as the timezone argument. Never rely on `hour`/`minute` alone for session detection with futures instruments.
-
-**Detection (warning signs):**
-- PDH/PDL lines appear at wrong price levels vs. what you see manually on the chart
-- Levels shift by exactly 1 hour during DST weeks (mid-March and early November)
-- ONH/ONL range looks correct in summer but wrong in winter (or vice versa)
-- "Overnight" session box starts or ends one candle off from the actual 6pm ET open
-
-**Phase that must address this:** Phase 1 (reference levels — PDH/PDL/ONH/ONL). Write a dedicated session-time utility function, test it across a DST boundary before building anything on top of it.
-
----
-
-### Pitfall 4: FVG and OB Logic Using Current-Bar Values (Lookahead Bias)
-
-**What goes wrong:** Fair Value Gaps require three completed candles to confirm (candle N-2, N-1, N). Order blocks require identifying the last bearish/bullish candle before a move. If detection logic runs on `bar_index` using the current forming candle's values, FVGs and OBs will appear to form earlier than they actually can be known. Historical backtesting looks "perfect" because all bars are confirmed, but live the pattern fires one bar too early.
-
-**Why it happens:** Pine executes on every bar including the forming (unconfirmed) bar. `high[0]`, `low[0]` reference the live tick value, not a closed value. The pattern `high[0] < low[2]` evaluates true mid-bar even if the candle will close differently.
-
-**Consequences:**
-- FVG boxes appear on bars that don't actually form a valid FVG once the candle closes
-- OB zones mark the wrong candle
-- Sweep confirmation within "1-3 candles" logic triggers prematurely
-
-**Prevention:**
-```pine
-// Only mark confirmed patterns — check on bar close
-// Option A: Use barstate.isconfirmed
+// CORRECT — edge-trigger: only true on the ONE bar the condition first becomes true
+var bool prevConfirmed = false
+bool confJustConfirmed = ssrConfStatus == "CONFIRMED" and not prevConfirmed
 if barstate.isconfirmed
-    // FVG detection logic here uses high[1], low[1] as the "just closed" bar
-
-// Option B: Use [1] offset so logic runs on the previous confirmed bar
-fvg_bull = low[1] > high[3]   // gap between candle 3 and candle 1 (candle 2 is the "gap" bar)
+    prevConfirmed := ssrConfStatus == "CONFIRMED"
+bool buySignal = confJustConfirmed and zoneSweepDirection == "BEARISH"
+alertcondition(buySignal, title="SSR Buy Signal", message="SSR bullish setup confirmed")
 ```
-For the SSR pattern specifically: all four phases (sweep, BOS, FVG/OB, confluence) should be detected only on confirmed bars to prevent phantom signals.
+
+The existing `bosConfirmed` single-bar pulse pattern in the codebase is the right model. The signal derivation from `ssrConfStatus` must use the same edge-trigger discipline.
 
 **Detection (warning signs):**
-- A FVG box appears mid-candle then disappears when that candle closes
-- An OB highlight shifts by one candle between intrabar and bar-close
-- Sweep confirmation triggers, then the sweep label moves or disappears on candle close
+- Setting up a test alert fires immediately on historical chart load, generating dozens of notifications
+- Alert log shows multiple entries within the same 5-minute window for "SSR Buy Signal"
+- Signal arrow draws on the same setup across consecutive bars
 
-**Phase that must address this:** Establish `barstate.isconfirmed` discipline in Phase 1. Every detection function should have a note about whether it requires confirmed bars.
+**Phase that must address this:** Signal generation phase (first task of v1.1). Must establish edge-trigger pattern before wiring alertcondition().
 
 ---
 
-### Pitfall 5: Multi-Timeframe request.security() Call Count Limits
+### Pitfall 2: strategy() Enters on the Forming (Unconfirmed) Bar — Lookahead Bias in Backtests
 
-**What goes wrong:** Pine Script limits the number of `request.security()` calls in a single script. In practice the limit is around 40 unique calls (the exact limit varies by TradingView plan and Pine version). An indicator pulling 4H high/low, 4H close, 1H high/low, 1H close, 1H BOS state, VWAP from HTF, and session data can exhaust this budget quickly if calls are not consolidated.
+**What goes wrong:** In a strategy() script, `strategy.entry()` called without any bar-state gating executes on the current forming bar using the bar's *intrabar* values. The entry price will be filled at whatever the `close` is at the moment Pine evaluates the bar — which includes mid-bar ticks. In backtesting, Pine has access to the full bar, so this effectively fills at a price that was only visible *after* the candle completed. This produces entries at prices impossible to achieve in real execution.
 
-**Why it happens:** Developers add one `request.security()` per variable they need, rather than using tuple returns or consolidating related data into a single call.
+**Why it matters for the SSR strategy:** The entry requirement is "enter at zone midpoint (`zoneMidpoint`) on the BOS confirmation bar." The BOS bar is detected on `barstate.isconfirmed`. If the strategy() script does not gate entries the same way, it can enter mid-bar before the BOS candle has actually closed.
 
 **Consequences:**
-- Script throws a compile/runtime error: "Too many security calls"
-- Refactoring to reduce calls requires restructuring significant portions of the indicator
+- Backtest entries at prices that are only visible in hindsight (lookahead bias)
+- Win rate and profit factor in Strategy Tester are inflated vs. real execution
+- Stop loss placement at `sweepExtremePrice` (also a `barstate.isconfirmed` value) may reference a stale or partially-formed bar's extreme
 
 **Prevention:**
 ```pine
-// WRONG — 4 separate calls for the same timeframe
-htf_h = request.security(sym, "240", high[1], ...)
-htf_l = request.security(sym, "240", low[1], ...)
-htf_c = request.security(sym, "240", close[1], ...)
-htf_o = request.security(sym, "240", open[1], ...)
+// WRONG — enters on live tick, uses intrabar close
+if buySignal
+    strategy.entry("SSR Long", strategy.long)
 
-// CORRECT — one call with tuple return
-[htf_h, htf_l, htf_c, htf_o] = request.security(sym, "240",
-    [high[1], low[1], close[1], open[1]], ...)
+// CORRECT — gates on bar close confirmation only
+if buySignal and barstate.isconfirmed
+    strategy.entry("SSR Long", strategy.long, limit=zoneMidpoint)
 ```
-Budget: plan for max 6-8 `request.security()` calls total. Consolidate every HTF timeframe into one tuple call.
+
+Additionally: in the strategy() companion script, replicate ALL the `barstate.isconfirmed` gates from the indicator exactly. Every `if barstate.isconfirmed` block in NQ_SSR_Indicator.pine that feeds into detection state must be present in the strategy script with identical structure.
 
 **Detection (warning signs):**
-- Script compiles fine with 8 timeframe queries, fails after adding one more
-- "Script has too many security calls" error when adding HTF VWAP or Fibonacci levels
+- Strategy Tester shows entry fills that appear to be at the *low* of the BOS candle for longs (impossible without lookahead)
+- Removing `barstate.isconfirmed` gate changes the backtest result noticeably
+- "Open" price executions on signal candles rather than "Close" executions
 
-**Phase that must address this:** MTF architecture design (early). Map out all required HTF data pulls before writing code and consolidate them into tuples from the start.
+**Phase that must address this:** Strategy script construction. Gate every `strategy.entry()` call with `barstate.isconfirmed`.
+
+---
+
+### Pitfall 3: strategy() vs indicator() Scope — bosConfirmed is a Single-Bar Pulse That Resets Immediately
+
+**What goes wrong:** The existing indicator relies on `bosConfirmed` as a single-bar true pulse that gets reset to `false` at the end of the same bar (`bosConfirmed := false` at line 1239). A companion strategy() script that copies this pattern and adds `strategy.entry()` inside the same block will work correctly. BUT: if the developer writes the strategy() as a separate, independent file and adds `strategy.entry()` AFTER the `bosConfirmed := false` reset line (even one line later in execution order), the entry will never fire because `bosConfirmed` is already `false` by that point.
+
+**Why it happens:** The strategy script must duplicate the exact ordering of the detection blocks. The sequence `bosConfirmed := true` → `[read bosConfirmed]` → `bosConfirmed := false` all happens within a single `if barstate.isconfirmed` block. The entry must be captured before the reset.
+
+**Consequences:**
+- strategy() never enters any trades — zero entries in Strategy Tester
+- Developer adds debug prints, sees the condition was true "somewhere" but not where the entry check is
+- Time wasted chasing a logic error that is actually a sequencing error
+
+**Prevention:**
+- Read the existing indicator source and map the exact execution order of all phase blocks
+- Place `strategy.entry()` INSIDE the same `if bosConfirmed and barstate.isconfirmed` block, BEFORE the `bosConfirmed := false` reset
+- Use a named intermediate variable (`bool signalFired = false`) to carry the signal out of the block if needed
+
+```pine
+// Correct pattern — entry inside the confirmed-pulse block, before reset
+if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
+    // ... (zone scan, confluence scoring) ...
+    if setupValid
+        strategy.entry("SSR Long", strategy.long, limit=zoneMidpoint)
+        strategy.exit("SSR Long Exit", "SSR Long",
+            stop=sweepExtremePrice - 2.0,
+            limit=zoneMidpoint + 2.0 * (zoneMidpoint - (sweepExtremePrice - 2.0)))
+    bosConfirmed := false   // reset AFTER entry is placed
+```
+
+**Detection (warning signs):**
+- Strategy Tester shows 0 total closed trades despite visible signal arrows on chart
+- Signal arrows appear on chart but no entry triangles
+
+**Phase that must address this:** Strategy script construction. Document the execution order explicitly in code comments before writing any entry logic.
+
+---
+
+### Pitfall 4: Drawing Limit Exhaustion from Signal Arrows Added to Existing Drawing Pools
+
+**What goes wrong:** The existing indicator already uses `labelPool` with `MAX_LEVEL_LABELS = 35` and has sweep labels, BOS labels, and SSR panel labels. Adding buy/sell signal arrows as new `label` objects pushes the pool over its configured cap, causing older labels (sweep markers, BOS arrows) to be deleted prematurely via the FIFO `array.shift()` pattern.
+
+**Why it happens:** The signal arrow is another label object. If it's pushed into the shared `labelPool`, the cap enforcement (`if array.size(labelPool) > MAX_LEVEL_LABELS`) will start deleting sweep and BOS labels that are still needed for visual context.
+
+**Consequences:**
+- Sweep marker labels disappear from chart when signal arrows are added (pool overflow)
+- BOS arrow labels disappear near signal bars
+- Visual context for understanding why a signal fired is lost
+
+**Prevention:**
+- Create a DEDICATED drawing pool for signal arrows: `var label[] signalLabelPool = array.new<label>(0)`
+- Set a separate cap: `var int MAX_SIGNAL_LABELS = 20`
+- Never push signal labels into the shared `labelPool`
+- Update `max_labels_count` in the `indicator()` call to account for the added pool
+
+```pine
+var label[] signalLabelPool = array.new<label>(0)
+var int MAX_SIGNAL_LABELS   = 20
+
+// When firing signal:
+if buySignal and showSignals
+    sigLabel = label.new(
+        x=bar_index, y=low,
+        text="SSR BUY", style=label.style_arrowup,
+        color=color.green, textcolor=color.white, size=size.normal
+    )
+    array.push(signalLabelPool, sigLabel)
+    if array.size(signalLabelPool) > MAX_SIGNAL_LABELS
+        label.delete(array.shift(signalLabelPool))
+```
+
+**Detection (warning signs):**
+- Sweep labels disappear around bars where signal arrows appear
+- BOS arrows stop appearing after a few signals
+- Visible drawing artifacts on chart (gaps where labels should be)
+
+**Phase that must address this:** Signal drawing implementation. Separate pool must be created before the first signal label is drawn.
+
+---
+
+### Pitfall 5: strategy() Ignores Session Gates — Backtest Enters Trades During No-Trade Zones
+
+**What goes wrong:** The existing indicator has `inMiddayChop`, `inAsia`, and session boundary logic. The indicator uses these gates to suppress sweep detection (e.g., `else if not inMiddayChop and not pendingSweep`). A companion strategy() script that replicates the SSR detection but omits the session gates will generate entries during Midday Chop (11:00-13:30 ET) and overnight — exactly the conditions the strategy document says to avoid.
+
+**Why it matters:** The project requirement states "Strategy respects session windows (no entries outside valid trading sessions)." A strategy() that allows Midday Chop entries will show an artificially inflated win rate in backtesting relative to live trading performance if the trader actually avoids those sessions.
+
+**Consequences:**
+- Backtest win rate includes Midday Chop trades that won't be taken live
+- Historical performance figures are not comparable to live trading results
+- Prop firm pass analysis based on inflated backtest metrics
+
+**Prevention:**
+```pine
+// Replicate session gates exactly from indicator — they must match
+bool inValidSession = inLondonNY or inNYOpen or inNYAfternoon or inPowerHour
+bool notInMiddayChop = not inMiddayChop
+bool notInAsia = not inAsia
+
+// Gate entry on session validity
+if setupValid and inValidSession and barstate.isconfirmed
+    strategy.entry(...)
+```
+
+The session string constants and timezone ("America/New_York") must be copied verbatim from the indicator, not rewritten from memory.
+
+**Detection (warning signs):**
+- Strategy Tester shows entries at 12:00-13:00 ET or overnight hours
+- Backtest entry timestamps cluster outside the expected 08:00-11:00 and 13:30-16:00 windows
+- Higher trade count than expected given session restrictions
+
+**Phase that must address this:** Strategy script construction. Add session gates before any `strategy.entry()` calls.
+
+---
+
+### Pitfall 6: strategy() Commission and Slippage Misconfiguration for NQ/MNQ Futures
+
+**What goes wrong:** Pine Script's `strategy()` function accepts `commission_type` and `commission_value` parameters, and `slippage` (in ticks). The default values are `commission_type=strategy.commission.percent` with 0% commission and 0 slippage. For NQ/MNQ futures, commission is per-contract (not percent of trade value), and slippage on NQ during NY Open can be 1-4 ticks. Using zero commission and zero slippage produces a backtest that ignores real friction costs.
+
+**NQ/MNQ real costs (approximate, verify with broker):**
+- MNQ commission: ~$0.35-$0.50 per side per contract (round trip ~$0.70-$1.00 per contract)
+- NQ commission: ~$1.50-$2.50 per side per contract
+- Slippage at NQ NY Open: 1-2 ticks typical, 3-4 ticks during news spikes (1 NQ tick = $5, 1 MNQ tick = $0.50)
+
+**Consequences:**
+- Backtest profit factor ignores ~$1.50-$3.00 per MNQ round trip (material on 40-contract positions)
+- Breakeven threshold not correctly modeled — trades that appear profitable at zero cost may lose after commissions
+- Prop firm pass projections overestimated
+
+**Prevention:**
+```pine
+strategy(
+    title           = "NQ SSR Strategy",
+    overlay         = true,
+    initial_capital = 50000,
+    currency        = currency.USD,
+    default_qty_type = strategy.fixed,
+    default_qty_value = 1,
+    commission_type  = strategy.commission.cash_per_contract,
+    commission_value = 0.50,    // $0.50 per side per MNQ contract (verify with broker)
+    slippage         = 2        // 2 ticks slippage per fill (1 tick = $0.50 for MNQ)
+)
+```
+
+**Detection (warning signs):**
+- Strategy Tester shows significantly better results than a live paper-trading session
+- Profit factor > 2.0 on a strategy with 50% win rate and 2R target (mathematically suspicious with real costs)
+- No commission deduction visible in Strategy Tester trade list
+
+**Phase that must address this:** Initial strategy() script setup. Set commission/slippage before any backtest analysis is done.
+
+---
+
+### Pitfall 7: strategy() Entry at "Zone Midpoint" Uses a Variable That May Be na on the Entry Bar
+
+**What goes wrong:** The entry target is `zoneMidpoint` — set inside the zone scan block that runs on the `bosConfirmed` bar. After that bar, `zoneMidpoint` persists as a `var` until the next setup. BUT: a `strategy.entry("SSR Long", strategy.long, limit=zoneMidpoint)` placed with a `limit` order requires `zoneMidpoint` to be non-`na` at the exact bar the entry is placed. If the signal fires before the zone scan completes (e.g., incorrect block ordering in the strategy script), `zoneMidpoint` will be `na` and the limit order will error or be ignored.
+
+**Consequences:**
+- Strategy Tester shows zero fills on limit entries despite correct signals
+- "na" limit price causes silent order rejection in Pine strategy evaluation
+- Switching to `strategy.entry()` without a `limit` (market order) bypasses the actual entry price requirement
+
+**Prevention:**
+- Place `strategy.entry()` AFTER `zoneMidpoint` and `sweepExtremePrice` have been computed in the same execution block
+- Wrap with an explicit `not na(zoneMidpoint) and not na(sweepExtremePrice)` guard
+
+```pine
+if setupValid and not na(zoneMidpoint) and not na(sweepExtremePrice)
+    float stopPrice   = sweepExtremePrice - (zoneSweepDirection == "BEARISH" ? 2.0 : -2.0)
+    float riskDist    = math.abs(zoneMidpoint - stopPrice)
+    float targetPrice = zoneSweepDirection == "BEARISH"
+        ? zoneMidpoint + 2.0 * riskDist
+        : zoneMidpoint - 2.0 * riskDist
+    strategy.entry("SSR Long", strategy.long, limit=zoneMidpoint)
+    strategy.exit("SSR Long Exit", "SSR Long", stop=stopPrice, limit=targetPrice)
+```
+
+**Detection (warning signs):**
+- "strategy.entry: 'limit' argument is 'na'" error in Pine compiler output
+- Zero fills in Strategy Tester with no error — Pine silently ignores na limit orders
+- Entry occurs at market price despite limit order specification (Pine may fall back to market)
+
+**Phase that must address this:** Strategy script construction.
+
+---
+
+### Pitfall 8: Signal Arrow Fires on the BOS Bar, Not the Optimal Entry Bar (Entry Timing Mismatch)
+
+**What goes wrong:** The SSR strategy document specifies entry on a "confirmation candle" that retraces INTO the FVG/OB zone AFTER the BOS. The indicator's current `setupValid` flag fires on the BOS bar — the moment all four SSR phases confirm. Drawing a signal arrow on the BOS bar is visually correct for "setup confirmed." BUT: if alertcondition() fires on the BOS bar and the trader interprets it as "enter now," they may enter at BOS price, not zone midpoint. These are different prices — the zone is typically 5-20 points behind (below for longs) the BOS price.
+
+**Why this matters:** The companion strategy() will enter at `zoneMidpoint` via limit order. If the alert fires on the BOS bar but price moves directly to the take profit without retracing to the zone, the limit order never fills. The alert fired but no entry occurred. The trader may not understand this discrepancy.
+
+**Consequences:**
+- Trader receives alert, places market order at BOS price, takes a worse entry than the backtest assumed
+- Gap between alert behavior (fires at BOS) and strategy() behavior (fills at zone midpoint) creates confusion
+- Missed fills if market runs without retracing
+
+**Prevention:**
+- Alert message must explicitly state "WAIT FOR ZONE RETRACEMENT" not "ENTER NOW"
+- Signal arrow should render at the zone midpoint price level, not at BOS bar high/low
+- Documentation must clarify: alert = "setup confirmed, watch for zone entry," not "immediate entry"
+
+```pine
+alertcondition(buySignal,
+    title   = "SSR Buy Setup",
+    message = "NQ SSR BUY setup confirmed. WAIT for retracement to zone midpoint before entering.")
+```
+
+**Detection (warning signs):**
+- Strategy Tester fill rate (actual fills / signals) is < 100% — many setups the zone is never retested
+- Trader complains "I got the alert but the trade never set up" — they expected immediate entry
+
+**Phase that must address this:** Signal design. Document the alert-to-entry workflow clearly.
+
+---
+
+### Pitfall 9: Signal Double-Fires When sweep → BOS Cycle Resets on the Same Day
+
+**What goes wrong:** The SSR state machine resets `ssrConfStatus` back to `"PENDING"` on a new sweep (when `pendingSweep := true` and `sweepActive := true`). If a first setup completes (all 4 phases confirm, signal fires), and then a new sweep triggers on the same day, the machine resets and may progress through all 4 phases again within the same session — generating a second signal. This is correct behavior for the SSR setup (you CAN have multiple valid setups per session). BUT: if the edge-trigger for the signal alert uses `prevConfirmed` state from the first setup, it may not correctly reset to detect the second signal.
+
+**Specific risk:** If `prevConfirmed` tracks `ssrConfStatus == "CONFIRMED"` and the state goes CONFIRMED → PENDING (on new sweep) → CONFIRMED (on second setup), the edge-trigger `confJustConfirmed = ssrConfStatus == "CONFIRMED" and not prevConfirmed` will correctly detect the second signal only if `prevConfirmed` was reset to `false` during the PENDING intermediate state.
+
+**Consequences:**
+- Second valid SSR setup on the same day silently fails to fire an alert
+- OR: alert fires but signal arrow doesn't draw (if edge-trigger and drawing logic use different state paths)
+
+**Prevention:**
+```pine
+// prevConfirmed must track the ACTUAL state each bar, not a latch
+var bool prevSsrConfirmed = false
+if barstate.isconfirmed
+    bool confNow = (ssrConfStatus == "CONFIRMED")
+    buySignal  := confNow and not prevSsrConfirmed and zoneSweepDirection == "BEARISH"
+    sellSignal := confNow and not prevSsrConfirmed and zoneSweepDirection == "BULLISH"
+    prevSsrConfirmed := confNow   // updates AFTER signal computation, so next bar sees the current state
+```
+
+With this pattern: when `ssrConfStatus` goes CONFIRMED → PENDING → CONFIRMED, `prevSsrConfirmed` correctly transitions false → true → false → true, and the second CONFIRMED fires a new signal.
+
+**Detection (warning signs):**
+- Second valid SSR setup on the same day produces no alert but the SSR panel shows CONFIRMED
+- Signal arrow appears on only the first setup, not the second
+
+**Phase that must address this:** Signal logic implementation, specifically when testing multi-setup days.
+
+---
+
+### Pitfall 10: Companion strategy() Cannot Use indicator() Scope Variables — Must Duplicate All Detection Logic
+
+**What goes wrong:** The companion strategy() is a SEPARATE Pine Script file with `strategy(...)` as its declaration. Pine Script does not have a mechanism to import variables from another script at runtime. All the state variables (`sweepActive`, `bosConfirmed`, `zoneActive`, `zoneMidpoint`, `sweepExtremePrice`, `setupValid`, etc.) exist only in the indicator script. The strategy script must independently declare and compute ALL of these from scratch using the same OHLC data.
+
+**Why it causes problems:** Developers sometimes attempt to work around this by writing a "lite" strategy that approximates the detection logic with simpler conditions ("close above swing high"), resulting in a strategy that backtests a different setup than the indicator actually shows. The backtest results then do NOT correspond to the visual signals on the chart.
+
+**Consequences:**
+- Backtest results test a different signal definition than the indicator produces
+- Trader sees signals on chart but backtest tests something else — useless for validation
+- Divergence between indicator arrows and strategy entry triangles on the chart
+
+**Prevention:**
+- Copy the ENTIRE detection pipeline from NQ_SSR_Indicator.pine into the strategy script verbatim
+- The strategy script should be the indicator script with `indicator(...)` replaced by `strategy(...)` plus `strategy.entry()`/`strategy.exit()` calls added
+- Do NOT simplify the detection logic "for the strategy version" — they must be identical
+- Add a comment block at the top of the strategy file: "Detection logic must remain in sync with NQ_SSR_Indicator.pine"
+
+**Detection (warning signs):**
+- Entry triangles in Strategy Tester appear on different bars than signal arrows in indicator
+- Adding the strategy to the same chart as the indicator shows mismatched signals
+- Strategy Tester trade count differs significantly from manually counting signal arrows
+
+**Phase that must address this:** Strategy script construction. Treat it as a "copy + extend" of the indicator, not a rewrite.
 
 ---
 
@@ -186,131 +358,103 @@ Budget: plan for max 6-8 `request.security()` calls total. Consolidate every HTF
 
 ---
 
-### Pitfall 6: VWAP Calculation on Futures — Anchor Point Ambiguity
+### Pitfall 11: alertcondition() Must Be Declared at Script Scope, Not Inside Conditionals
 
-**What goes wrong:** Pine Script's built-in `ta.vwap` anchors to the chart session's start, which for CME futures (near 24-hour trading) may anchor at 6:00pm ET (the CME Globex open) rather than the 9:30am RTH open. The result is a VWAP that diverges significantly from what most futures traders use (RTH-anchored VWAP).
-
-**Why it happens:** `ta.vwap` uses the exchange session definition, not the RTH-only session. For equities this is 9:30am; for futures it includes the overnight session.
-
-**Consequences:**
-- VWAP bias (bullish/bearish/neutral) classification is based on a different VWAP than the trader sees on their own chart if they use a third-party VWAP tool
-- Confluence checks against VWAP produce misleading results
-
-**Prevention:**
-- Use `ta.vwap(source, anchor)` with a custom anchor that resets at 9:30am ET each day
-- Or use the session-scoped `request.security()` VWAP pattern
-- Document clearly which VWAP anchor the indicator uses so the trader can match it manually
-
-**Detection (warning signs):**
-- Indicator VWAP line doesn't match the VWAP line on TradingView's built-in VWAP tool
-- The crossover point between price and VWAP appears at different candles than expected
-
----
-
-### Pitfall 7: Lookback Depth vs. Chart Bar Count
-
-**What goes wrong:** Detecting PDH/PDL requires looking back at yesterday's full session. On a 1-minute chart, "yesterday" can be 390+ bars ago for RTH-only, or 1380+ bars for a 24-hour session. Pine's `ta.highest()` / `ta.lowest()` with large lookback windows are O(n) per bar and slow execution. On low timeframes with long history, this can cause TradingView's "script timeout" error.
-
-**Why it happens:** Developers write `ta.highest(high, 390)` and it works fine on a 5-minute chart (78 bars per day) but times out on a 1-minute chart during script load.
-
-**Consequences:**
-- Script loads and works on 5M but times out on 1M or ticks
-- The "multi-timeframe adaptive" requirement means the indicator must work on multiple timeframes
-
-**Prevention:**
-- Use `var` persistent variables and track PDH/PDL incrementally by detecting session boundaries — O(1) per bar instead of O(n)
-- Never use ta.highest/ta.lowest with large lookback windows for session-based ranges
-
-```pine
-// WRONG — recomputes full lookback every bar
-pdh = ta.highest(high, 390)
-
-// CORRECT — incremental tracking
-var float pdh = na
-var float session_high = na
-is_new_session = /* session boundary detection */
-if is_new_session
-    pdh := session_high
-    session_high := high
-else
-    session_high := math.max(session_high, high)
-```
-
-**Detection (warning signs):**
-- "Script execution time limit exceeded" error on 1M chart
-- Indicator loads fine on 15M but hangs on 5M
-
----
-
-### Pitfall 8: Order Block Invalidation Logic — OBs That Never Disappear
-
-**What goes wrong:** Order Blocks that have been mitigated (price traded through the full OB zone) continue to display on the chart because no deletion logic exists. The chart fills with stale OBs from days or weeks ago, making it visually unusable and hitting the drawing limits (Pitfall 2).
-
-**Why it happens:** Creating an OB box is straightforward; tracking whether it's been traded through requires maintaining state across bars, which is more complex.
-
-**Consequences:**
-- Chart becomes cluttered and unusable after a full trading day
-- New OBs stop appearing due to drawing limit exhaustion
-- Trader mistakes old mitigated OBs for fresh ones
-
-**Prevention:**
-- On each bar, iterate through the OB array and check if `close` traded through the OB midpoint or breached the OB boundary
-- Delete mitigated OBs immediately
-- Additionally enforce a maximum age: delete OBs older than N bars regardless of mitigation status
-
-**Detection (warning signs):**
-- Order block boxes from two days ago still visible and highlighted
-- More than 20-30 OB boxes visible on a typical intraday chart
-
----
-
-### Pitfall 9: BOS Detection Giving Duplicate or Premature Signals
-
-**What goes wrong:** Break of Structure detection triggers multiple times for the same structural break because the condition (`close > recent_swing_high`) remains true for several consecutive candles after the initial break. Every bar during the run-up generates a new BOS arrow/line.
-
-**Why it happens:** The detection condition is level-based (price above X) rather than edge-triggered (price crossed X on this specific bar).
-
-**Consequences:**
-- 10 BOS arrows stacked on top of each other at the same structural point
-- Drawing limit hit much faster than expected
-- Confusing visual — trader can't tell which BOS is "the" BOS
+**What goes wrong:** `alertcondition()` is a Pine Script function that must be called unconditionally at script scope (like `request.security()`). Placing it inside an `if barstate.isconfirmed` block, an `if showSignals` block, or any conditional causes a Pine compile error or unexpected behavior.
 
 **Prevention:**
 ```pine
-// WRONG — fires on every bar while price is above the level
-bos_bull = close > swing_high
+// WRONG — inside a conditional
+if showSignals
+    alertcondition(buySignal, title="SSR Buy", message="...")
 
-// CORRECT — fires only once on the crossing bar
-bos_bull = close > swing_high and close[1] <= swing_high
-// Or use ta.crossover:
-bos_bull = ta.crossover(close, swing_high)
+// CORRECT — unconditional at script scope
+alertcondition(buySignal, title="SSR Buy Signal",   message="NQ SSR bullish setup confirmed")
+alertcondition(sellSignal, title="SSR Sell Signal", message="NQ SSR bearish setup confirmed")
+// The buySignal/sellSignal boolean variables ARE gated by barstate.isconfirmed internally
 ```
-After detecting a BOS, reset the swing_high reference to the new structure level so the next BOS is detected from the new baseline.
 
 **Detection (warning signs):**
-- Multiple BOS arrows visible at the same price level and timestamp
-- Drawing limit hit unusually quickly (within one trading session)
+- "alertcondition() should be called at the top level of the script" compile error
 
 ---
 
-### Pitfall 10: Pine Script v6 Array/Map API Differences from v5
+### Pitfall 12: strategy() and indicator() Have Different Default Behavior for barstate.isrealtime
 
-**What goes wrong:** Pine Script v6 introduced changes to array and map APIs, type system, and some built-in function signatures. Code written from v5 examples (which dominate tutorials and GitHub repos) will generate deprecation warnings or compile errors in a v6 indicator.
-
-**Why it happens:** Most ICT/Pine Script tutorials online as of 2025 were written for v5. Copy-pasting from these sources into a v6 script produces issues.
-
-**Consequences:**
-- Compile errors requiring non-trivial refactoring
-- Subtle behavioral differences if v5 patterns compile under v6 with different semantics
+**What goes wrong:** In an `indicator()`, the chart displays both historical bars and the live forming bar. In a `strategy()`, by default, `process_bars_on_orders_results_only` is false and the strategy processes every bar including the forming bar. This means the strategy may generate a "signal" on the forming bar (where the SSR state machine has partially evaluated) that would not appear in the indicator.
 
 **Prevention:**
-- Declare `// @version=6` at the top of every file
-- Reference only the v6 Pine Script Manual (https://www.tradingview.com/pine-script-docs/) when implementing
-- Avoid copying code from tutorials without verifying the Pine version
+- Set `calc_on_every_tick = false` in the `strategy()` declaration to prevent evaluation on live ticks
+- This makes the strategy behave like `barstate.isconfirmed` for all calculations
+
+```pine
+strategy(
+    title               = "NQ SSR Strategy",
+    overlay             = true,
+    calc_on_every_tick  = false,   // CRITICAL: only evaluate on bar close
+    ...
+)
+```
 
 **Detection (warning signs):**
-- Compiler warning: "The 'array.new_TYPE()' syntax is deprecated"
-- Unexpected behavior in type coercion (v6 has stricter typing)
+- Extra entry signals appear in real-time that are not visible on historical bars
+- Strategy Tester shows entries that disappear after bar close (phantom trades)
+
+---
+
+### Pitfall 13: Stop Loss at sweepExtremePrice May Reference a Stale Value After Multiple Setups
+
+**What goes wrong:** `sweepExtremePrice` is cleared to `na` when the BOS is detected (`sweepExtremePrice := na` in the existing code at line 911). The strategy uses `fibSweepExtreme` as the preserved copy for the confluence scoring (line 907). The stop loss for strategy() must use `fibSweepExtreme` (preserved before the reset), not `sweepExtremePrice` (cleared to `na`).
+
+**Consequences:**
+- `strategy.exit()` with `stop=sweepExtremePrice` evaluates to `stop=na` and Pine either ignores the stop or uses a fallback
+- No stop loss is placed — strategy holds losing trades indefinitely
+- Unrealistic drawdown in backtests (or crashes the simulation)
+
+**Prevention:**
+```pine
+// fibSweepExtreme is preserved at line 907 BEFORE sweepExtremePrice is cleared
+// Use fibSweepExtreme as the stop reference in strategy()
+float stopPrice = zoneSweepDirection == "BEARISH"
+    ? fibSweepExtreme - 2.0   // buy setup: stop below sweep low
+    : fibSweepExtreme + 2.0   // sell setup: stop above sweep high
+strategy.exit("Exit", stop=stopPrice, limit=targetPrice)
+```
+
+**Detection (warning signs):**
+- Strategy Tester shows "no exit" for many trades — they run to end of data without closing
+- `strategy.exit()` warnings in Pine console about `na` stop price
+
+---
+
+### Pitfall 14: Signal Toggle Input (showSignals) Cannot Gate alertcondition()
+
+**What goes wrong:** The indicator has input toggles for each visual component (`showBOS`, `showFVG`, etc.). A natural instinct is to gate `alertcondition()` with a `showSignals` toggle so alerts only fire when signals are enabled. This is impossible — `alertcondition()` must be unconditional. The toggle can only control whether signal ARROWS are drawn; it cannot prevent alertcondition() from existing.
+
+**Consequence:** If a user adds an alert in TradingView and then turns off the `showSignals` toggle, the alert continues to fire. This is non-obvious and may confuse users.
+
+**Prevention:**
+- Document in the input tooltip: "This toggle hides signal arrows on chart. It does NOT disable TradingView alerts — manage alerts in the TradingView Alerts panel."
+- The `alertcondition()` conditions (`buySignal`, `sellSignal`) are computed from state variables that are independent of the display toggle
+- Drawing of signal arrows IS gated on `showSignals`; `alertcondition()` is not
+
+---
+
+### Pitfall 15: strategy() Pyramiding — Multiple Entries on Overlapping Signals Without pyramid Setting
+
+**What goes wrong:** If two SSR setups confirm within close temporal proximity (a second sweep + BOS while the first limit order is still pending fill), the strategy will attempt a second `strategy.entry()` call. Without `pyramiding=1` in the strategy declaration, Pine rejects the second entry silently (or throws a warning). With `pyramiding=1`, both entries stack, which is not the intended behavior.
+
+**Prevention:**
+```pine
+strategy(
+    ...
+    pyramiding = 0   // default: no pyramiding — second entry call cancels/ignores if already in position
+)
+
+// Additionally: guard entry with a "not already in position" check
+if setupValid and strategy.position_size == 0 and barstate.isconfirmed
+    strategy.entry(...)
+```
 
 ---
 
@@ -318,35 +462,33 @@ After detecting a BOS, reset the swing_high reference to the new structure level
 
 ---
 
-### Pitfall 11: Label Text Concatenation Performance
+### Pitfall 16: Signal Arrow Y-Position for Sell Signals (Above Bar vs. Below Bar)
 
-**What goes wrong:** Building label text with many string concatenations (`str.tostring()` calls, `+` operators) on every bar is surprisingly expensive in Pine Script. An indicator with 5 labels updating every tick on a 1M chart can noticeably slow execution.
+**What goes wrong:** Signal arrows use `label.style_arrowup` for buy (below bar, pointing up) and `label.style_arrowdown` for sell (above bar, pointing down). The Y position for `label.style_arrowup` is the bottom of the arrow — so `y=low` places it correctly. For `label.style_arrowdown`, `y=high` places it at the top. Getting this backwards (using `y=low` for arrowdown) embeds the arrow below the candle pointing down, which is visually confusing.
 
-**Prevention:** Only update label text when values actually change (use `var` state tracking). Avoid building label strings from scratch every bar.
-
----
-
-### Pitfall 12: Fibonacci Level Calculation Using Incorrect Swing Points
-
-**What goes wrong:** Auto-calculating Fibonacci 50-79% retracement for confluence requires correctly identifying the most recent swing high and low of the move. Using the wrong lookback period or an incorrect swing detection algorithm produces Fib levels that don't match what the trader sees when manually drawing Fibs.
-
-**Prevention:** Match the Fibonacci swing definition exactly to the SSR strategy rules (the move from the structural low to the structural high for bullish, or high to low for bearish). Document which swing points are used and verify manually on 2-3 setups before trusting the automation.
+**Prevention:** `y=low` for buy arrow (arrowup), `y=high` for sell arrow (arrowdown). Match the existing BOS and sweep label style in the indicator (review lines 889-898 of NQ_SSR_Indicator.pine for reference implementation).
 
 ---
 
-### Pitfall 13: indicator() overlay Parameter
+### Pitfall 17: strategy.exit() Risk Distance Calculation — Handling Both Long and Short
 
-**What goes wrong:** If `overlay=true` is not set in the `indicator()` call, all drawings render in a separate pane rather than on the price chart. This is usually caught immediately but is a common first-run mistake.
+**What goes wrong:** The 2R target calculation `targetPrice = entry + 2 * riskDist` must handle both long (add) and short (subtract) correctly. A single formula without directional branching produces wrong targets for one side.
 
-**Prevention:** `indicator("NQ SSR", overlay=true)` — always set explicitly.
+**Prevention:**
+```pine
+float riskDist = math.abs(zoneMidpoint - stopPrice)
+float targetPrice = zoneSweepDirection == "BEARISH"
+    ? zoneMidpoint + 2.0 * riskDist   // long: target above entry
+    : zoneMidpoint - 2.0 * riskDist   // short: target below entry
+```
 
 ---
 
-### Pitfall 14: Sweep Confirmation Candle Count Off-By-One
+### Pitfall 18: NQ vs MNQ Point Value in strategy() — commission_value Scale
 
-**What goes wrong:** The SSR sweep confirmation rule is "price wicks through level and reverses within 1-3 candles." Translating "within 3 candles" to Pine Script indexing: the sweep candle is `bar_index[N]`, the reversal check looks at `bar_index[N-1]`, `bar_index[N-2]`, `bar_index[N-3]`. Getting the index math wrong by 1 means the confirmation window is actually 0-2 or 2-4 candles.
+**What goes wrong:** NQ futures have a point value of $20; MNQ is $2. TradingView's `strategy()` uses the syminfo of the chart it's applied to. Applying the strategy to NQ (not MNQ) without adjusting `commission_value` will understate commission as a percentage of trade value by 10x.
 
-**Prevention:** Write the sweep confirmation logic with explicit inline comments stating which candle is the sweep candle and counting from there. Test manually against 5 known valid sweep setups before trusting the logic.
+**Prevention:** Test the strategy on MNQ (MNQH2025 or continuous MNQH2026) where the project's actual trading will occur. `commission_value = 0.50` applies correctly to MNQ per-contract; for NQ, use `commission_value = 2.00` (approximate).
 
 ---
 
@@ -354,26 +496,30 @@ After detecting a BOS, reset the swing_high reference to the new structure level
 
 | Phase Topic | Likely Pitfall | Mitigation |
 |-------------|---------------|------------|
-| Reference Levels (PDH/PDL/ONH/ONL) | Session timezone (ET vs UTC), DST errors | Use `"America/New_York"` in all `time()` calls; test across a DST transition date |
-| Reference Levels (PDH/PDL) | ta.highest() timeout on low timeframes | Use incremental var-based tracking, not lookback functions |
-| Drawing Infrastructure | Hitting 500-object limits | Establish array-deletion pattern in Phase 1, before any feature work |
-| HTF Bias (4H/1H) | Repainting from unconfirmed HTF bars | Enforce `lookahead_off` / confirmed-bar pattern from the first MTF call |
-| HTF Bias | request.security() call count exhaustion | Consolidate all HTF pulls into tuple returns; budget 6-8 calls total |
-| FVG Detection | Premature FVG from unconfirmed current bar | All pattern detection gated by `barstate.isconfirmed` |
-| OB Detection | OBs never deleted after mitigation | Build OB invalidation check into the same phase as OB creation |
-| BOS Detection | Duplicate BOS signals on same structural level | Use edge-trigger pattern (`crossover` or `close > X and close[1] <= X`) |
-| VWAP Confluence | Wrong VWAP anchor for futures | Use RTH-anchored VWAP explicitly; document which anchor is used |
-| Sweep Confirmation | Off-by-one in "1-3 candle" reversal window | Manual verification against known setups before completing phase |
-| All Drawing Features | Pine Script v5 tutorials as reference | Only use v6 docs; declare `// @version=6` immediately |
+| Signal edge-trigger logic | alertcondition() fires on every true bar | Use `prevConfirmed` edge-trigger pattern; do not derive signal from persistent `ssrConfStatus` directly |
+| Signal drawing | Signal arrows share labelPool, deplete sweep/BOS labels | Separate `signalLabelPool` array with its own cap |
+| alertcondition() placement | Placed inside if-block causing compile error | Always declare at script scope; only the condition variable is gated |
+| strategy() entry gating | Lookahead bias from intrabar entry | Gate ALL `strategy.entry()` with `barstate.isconfirmed` |
+| strategy() construction | Variables like `bosConfirmed` reset before entry fires | Place `strategy.entry()` BEFORE `bosConfirmed := false` reset |
+| strategy() session gates | Midday Chop entries inflate backtest win rate | Replicate `inMiddayChop`, `inAsia` session gates exactly |
+| strategy() commission | Zero friction produces inflated profit factor | Set `commission_type=cash_per_contract`, `commission_value=0.50` for MNQ |
+| strategy() stop loss | `sweepExtremePrice` is na at entry time (already cleared) | Use `fibSweepExtreme` (preserved var) for stop placement |
+| strategy() vs indicator() | Detection logic diverges — signals mismatch | Start strategy as verbatim copy of indicator, not a rewrite |
+| Multi-setup days | Second setup signal silently fails | Ensure `prevSsrConfirmed` resets through the PENDING intermediate state |
+| Alert-to-entry workflow | Trader enters at BOS price instead of zone midpoint | Alert message must say "wait for zone retracement," not "enter now" |
+| strategy() calc_on_every_tick | Extra phantom signals on live ticks | Set `calc_on_every_tick = false` in strategy() declaration |
+| strategy() pyramiding | Double entry on back-to-back setups | Set `pyramiding=0`; guard with `strategy.position_size == 0` check |
 
 ---
 
 ## Sources
 
-- Pine Script v6 documentation (TradingView) — web verification blocked; findings based on training data through August 2025 (MEDIUM confidence)
-- Pine Script community known patterns for repainting, drawing limits, and MTF — MEDIUM confidence
-- ICT/SMC Pine Script implementation patterns from public GitHub repositories — LOW-MEDIUM confidence
-- CME Globex session timing and ET/UTC handling for futures — HIGH confidence (stable, well-documented)
-- DST impact on session-based indicators — HIGH confidence (reproducible behavior)
+- Pine Script v6 Language Reference Manual — alertcondition(), strategy(), barstate.isconfirmed, barmerge.lookahead_off (training knowledge through August 2025, HIGH confidence)
+- Direct analysis of NQ_SSR_Indicator.pine — execution order of bosConfirmed pulse, zone scan, sweepExtremePrice/fibSweepExtreme lifecycle (HIGH confidence — from source code)
+- Pine Script v6 strategy() commission_type and commission_value parameters (HIGH confidence — well-documented Pine behavior)
+- NQ/MNQ futures commission rates (MEDIUM confidence — rates vary by broker; verify with actual broker before using as backtest parameters)
+- alertcondition() top-level scope requirement (HIGH confidence — documented Pine Script behavior; confirmed by known "should be called at top level" compiler error)
+- calc_on_every_tick parameter behavior (HIGH confidence — standard Pine Script strategy() parameter)
+- Signal double-fire and edge-trigger patterns (HIGH confidence — direct consequence of Pine's bar-by-bar execution model)
 
-**Note:** Web search and WebFetch were unavailable during this research session. All findings are based on training data. The drawing limits (500 per type), `request.security()` call limits (~40), and Pine v6 API changes should be verified against current TradingView documentation before committing to architectural decisions that depend on exact limit values.
+**Note:** Web search was unavailable during this research session. All findings are based on training data and direct source code analysis. Commission rates should be verified with the broker before finalizing strategy() parameters. The `alertcondition()` top-level scope requirement and `calc_on_every_tick = false` behavior should be spot-checked against current TradingView Pine Script v6 documentation.

@@ -1,452 +1,515 @@
 # Architecture Patterns
 
-**Domain:** TradingView Pine Script v6 — ICT/SMC Visual Indicator (SSR Setup)
-**Project:** NQ SSR TradingView Indicator
-**Researched:** 2026-03-15
-**Confidence:** HIGH (Pine Script v6 architecture is well-documented; author has direct training knowledge through August 2025)
+**Domain:** TradingView Pine Script v6 — Signal Layer + Companion Strategy
+**Project:** NQ SSR TradingView Indicator — v1.1 Signals & Backtest Milestone
+**Researched:** 2026-03-22
+**Confidence:** HIGH — derived directly from reading the full source of NQ_SSR_Indicator.pine (1505 lines) and NQ_Strategy_ClaudeCode.md
 
 ---
 
-## Recommended Architecture
+## Context: What Already Exists
 
-A Pine Script indicator is a single `.pine` file. There are no multi-file imports outside of
-published Pine libraries (`import` keyword). For a complex indicator of this scope, the
-file is organized into clearly delimited sections with comment banners, and all stateful
-objects are declared with `var` at the top of script scope. `request.security()` calls
-must always appear at the script's top level — never inside conditionals or functions —
-because Pine evaluates all `request.security()` calls on every bar regardless of position.
+The v1.0 indicator file (`NQ_SSR_Indicator.pine`) is a fully working 1505-line Pine Script v6
+`indicator()` script. The v1.1 milestone adds two things:
 
-### Single-File Section Layout
+1. **Signal layer inside the existing file** — buy/sell arrows + labels + `alertcondition()` calls
+2. **New companion file** (`NQ_SSR_Strategy.pine`) — a `strategy()` script that replicates the SSR
+   detection logic from scratch for the Strategy Tester
+
+This document describes integration points, new vs. modified code, and the build order.
+
+---
+
+## Existing State Machine — What the Signal Hooks Into
+
+The indicator implements a four-phase SSR state machine. Understanding the exact variable
+names and their lifecycle is required before touching the code.
+
+### Key State Variables (already declared, do not redeclare)
+
+```
+// Declared at top of script scope (lines 563–597 in v1.0):
+
+var string ssrSweepStatus = "PENDING"    // "PENDING" | "ACTIVE" | "CONFIRMED" | "INVALID"
+var string ssrBosStatus   = "PENDING"    // "PENDING" | "CONFIRMED" | "INVALID"
+var string ssrZoneStatus  = "PENDING"    // "PENDING" | "CONFIRMED" | "INVALID"
+var string ssrConfStatus  = "PENDING"    // "PENDING" | "CONFIRMED" | "INVALID"
+
+var bool   sweepActive       = false     // true while sweep awaiting BOS
+var string sweepDirection    = na        // "BULLISH" | "BEARISH" (direction of SETUP, not sweep candle)
+var float  sweepExtremePrice = na        // wick extreme of the sweep candle (stop loss anchor)
+var int    sweepCandleBar    = na        // bar_index of sweep candle
+
+var bool   bosConfirmed = false          // single-bar TRUE pulse on the bar BOS fires
+var float  bosPrice     = na             // swing level that was broken
+var int    bosBar       = na             // bar_index of BOS candle
+
+var string zoneSweepDirection = na       // preserved sweep direction for zone scan (set in BOS block)
+var float  zoneHigh     = na             // union top of all found zones
+var float  zoneLow      = na             // union min bottom of all found zones
+var float  zoneMidpoint = na             // midpoint of primary zone (FVG first, else OB)
+var bool   zoneActive   = false          // true if >= 1 zone found for this setup
+var string zoneType     = "NONE"         // "FVG" | "OB" | "FVG+OB" | "NONE"
+var bool   fvgActive    = false
+var bool   obActive     = false
+var float  fibSweepExtreme = na          // sweep wick preserved before sweepExtremePrice := na
+
+// HTF bias (already computed, available as locals):
+var string bias4h       = "NEUTRAL"      // "BULLISH" | "BEARISH" | "NEUTRAL"
+var string bos1h        = "NEUTRAL"      // "BULLISH" | "BEARISH" | "NEUTRAL"
+var string overallBias  = "MIXED"        // "BULLISH" | "BEARISH" | "MIXED"
+```
+
+### State Machine Lifecycle (the exact moment the signal fires)
+
+The setup completes and the signal window opens on **the same bar that `bosConfirmed` fires**,
+immediately after `ssrConfStatus` is written by the Confluence Scoring block.
+
+The timeline within a single `barstate.isconfirmed` bar:
+
+```
+bosConfirmed = true  (set by BOS Detection block, line ~855)
+        │
+        ▼
+Zone Scan runs (lines 951–1165)
+  → zoneActive, zoneMidpoint, zoneHigh, zoneLow set
+        │
+        ▼
+Confluence Scoring runs (lines 1167–1235)
+  → ssrConfStatus := "CONFIRMED" or "INVALID"
+  → setupValid bool is computed (local, not var)
+        │
+        ▼
+bosConfirmed := false  (line 1239 — single-bar pulse reset)
+
+<<<< SIGNAL FIRES HERE: the window between ssrConfStatus being written
+                         and bosConfirmed being reset >>>>
+```
+
+**The signal insertion point is immediately after line 1235 (end of confluence block),
+before line 1239 (`bosConfirmed := false`).**
+
+The signal condition in plain terms:
+```pine
+// Signal fires when:
+ssrConfStatus == "CONFIRMED"
+// which means: zoneActive == true AND confluenceCount >= 1
+// Direction determined by zoneSweepDirection:
+//   "BEARISH" sweep (highs taken) → bullish BOS → LONG signal
+//   "BULLISH" sweep (lows taken)  → bearish BOS → SHORT signal
+```
+
+---
+
+## Component Boundaries — New vs Modified
+
+### New Components (add to existing indicator file)
+
+| Component | What It Is | Where in File |
+|-----------|-----------|---------------|
+| **Signal variables** | `var bool buySignal`, `var bool sellSignal`, `showSignals` toggle | After confluence var declarations (after line 1235 region) |
+| **Signal drawing** | `label.new()` for buy/sell arrow, pushed into `labelPool` | Inside the `if ssrConfStatus == "CONFIRMED"` block |
+| **alertcondition() calls** | Two unconditional `alertcondition()` calls at script scope | After signal detection logic, before the dashboard table |
+
+### Modified Components (change existing code in indicator file)
+
+| Component | What Changes | Risk |
+|-----------|-------------|------|
+| **INPUTS section** | Add `showSignals = input.bool(true, "Signal Arrows", group=GRP_DETECT)` | Low — adding one line |
+| **Confluence Scoring block** | Insert signal fire logic (label + alertcondition variable) after `ssrConfStatus` is written, before `bosConfirmed := false` | Medium — touching the most complex block |
+| **`indicator()` call** | No change needed — `max_labels_count=500` is already set | None |
+
+### New File (companion strategy)
+
+`NQ_SSR_Strategy.pine` — entirely new file. No modification to the indicator file is needed
+for the strategy; it is a full rewrite of SSR logic using `strategy()` semantics.
+
+---
+
+## Data Flow: Indicator Signal Layer
+
+### Signal Decision Variables
+
+The signal requires these variables, all already computed before line 1239:
+
+| Variable | Source | Value at Signal Fire |
+|----------|--------|----------------------|
+| `ssrConfStatus` | Phase 5 confluence scoring | `"CONFIRMED"` |
+| `zoneSweepDirection` | Preserved in BOS block | `"BEARISH"` or `"BULLISH"` |
+| `zoneMidpoint` | Zone scan accumulator | float — entry price reference |
+| `zoneHigh` / `zoneLow` | Zone scan union bounds | floats — zone boundary for stop calc |
+| `fibSweepExtreme` | Preserved pre-clear in BOS block | float — stop loss anchor |
+| `inSession` | existing session vars | `inLondonNY or inNYOpen or inNYAfternoon or inPowerHour` |
+
+### Signal Fire Logic (new code to insert)
+
+```pine
+// ── SIGNAL FIRE (new Section 14) ───────────────────────────────────────────
+// Fires on the same bar as bosConfirmed, after confluence scoring completes.
+// ssrConfStatus == "CONFIRMED" guarantees: zoneActive + confluenceCount >= 1.
+// Gated on session: signal only fires during valid trading windows.
+
+var bool buySignal  = false
+var bool sellSignal = false
+
+// Reset pulses on each confirmed bar (signals are single-bar pulses like bosConfirmed)
+if barstate.isconfirmed
+    buySignal  := false
+    sellSignal := false
+
+if barstate.isconfirmed and ssrConfStatus == "CONFIRMED"
+    bool inValidSession = inLondonNY or inNYOpen or inNYAfternoon or inPowerHour
+
+    if inValidSession
+        if zoneSweepDirection == "BEARISH"   // bearish sweep of highs → bullish BOS → BUY
+            buySignal := true
+        else if zoneSweepDirection == "BULLISH"  // bullish sweep of lows → bearish BOS → SELL
+            sellSignal := true
+
+        if showSignals
+            if buySignal
+                label.new(
+                    x         = bar_index,
+                    y         = low - syminfo.mintick * 10,
+                    text      = "BUY\n" + str.tostring(zoneMidpoint, format.mintick),
+                    xloc      = xloc.bar_index,
+                    yloc      = yloc.price,
+                    style     = label.style_arrowup,
+                    color     = color.new(color.lime, 0),
+                    textcolor = color.black,
+                    size      = size.normal
+                )
+            if sellSignal
+                label.new(
+                    x         = bar_index,
+                    y         = high + syminfo.mintick * 10,
+                    text      = "SELL\n" + str.tostring(zoneMidpoint, format.mintick),
+                    xloc      = xloc.bar_index,
+                    yloc      = yloc.price,
+                    style     = label.style_arrowdown,
+                    color     = color.new(color.red, 0),
+                    textcolor = color.white,
+                    size      = size.normal
+                )
+            // Note: signal labels are NOT pushed into labelPool because they are
+            // one-time event markers. They use the indicator()'s 500-label budget
+            // directly. With typical signal frequency (1-3/day) they are negligible.
+
+// alertcondition() calls MUST be at top level (unconditional), not inside if blocks.
+// The condition argument is evaluated; the calls themselves are always present.
+// Two separate conditions so TradingView lets the user wire them independently.
+alertcondition(buySignal,  title="SSR Buy Signal",  message="SSR BUY — zone: {{plot_0}} sweep: {{plot_1}}")
+alertcondition(sellSignal, title="SSR Sell Signal", message="SSR SELL — zone: {{plot_0}} sweep: {{plot_1}}")
+```
+
+**Critical placement rule:** `alertcondition()` calls must appear at script scope (not inside
+any `if` block). The calls must reference variables that are already assigned. Placing them
+after the signal fire block (which sets `buySignal` / `sellSignal`) satisfies this.
+
+---
+
+## Data Flow: Companion Strategy Script
+
+### Why No Import Is Possible
+
+Pine Script v6 has no module system for private scripts. `import` only works with publicly
+published Pine Script libraries (using `library()` declaration). The indicator and strategy
+are separate compilation units — they share nothing at runtime.
+
+**Consequence:** The strategy file must fully reimplement the SSR detection pipeline.
+This is not a copy-paste risk if done correctly; the strategy's implementation can be
+slightly simplified because it does not need drawing management.
+
+### Strategy Script Architecture
 
 ```
 //@version=6
-indicator(...)
+strategy("NQ SSR Strategy", overlay=true, ...)
 
-// ─────────────────────────────────────────────
-// SECTION 1: INPUTS
-// ─────────────────────────────────────────────
-// All input() declarations
+// SECTION 1: INPUTS (mirror indicator inputs relevant to detection)
+// SECTION 2: MTF DATA REQUESTS (identical tuple calls to indicator)
+// SECTION 3: SESSION & KEY LEVELS (identical logic)
+// SECTION 4: SWING POINT STATE (identical bos5mSwingHigh/Low logic)
+// SECTION 5: SWEEP DETECTION (identical state machine)
+// SECTION 6: BOS DETECTION (identical state machine)
+// SECTION 7: ZONE SCAN (FVG + OB, identical logic)
+// SECTION 8: CONFLUENCE SCORING (identical logic)
+// SECTION 9: STRATEGY ENTRY/EXIT (NEW — strategy() specific)
+```
 
-// ─────────────────────────────────────────────
-// SECTION 2: CONSTANTS & CONFIGURATION
-// ─────────────────────────────────────────────
-// Color palettes, magic numbers, session strings
+Sections 1–8 are direct line-for-line reuse of the indicator's detection logic, stripped of
+all drawing management (`label.new`, `box.new`, `line.new`, `table.new` calls). Section 9
+is entirely new and uses `strategy.entry()` / `strategy.exit()`.
 
-// ─────────────────────────────────────────────
-// SECTION 3: MTF DATA REQUESTS
-// ─────────────────────────────────────────────
-// ALL request.security() calls — must be unconditional at top level
+### Strategy Entry/Exit Data Flow
 
-// ─────────────────────────────────────────────
-// SECTION 4: SESSION & KEY LEVELS
-// ─────────────────────────────────────────────
-// PDH/PDL/ONH/ONL computation, session time checks
+All entry parameters are derived from the same variables the signal fires on:
 
-// ─────────────────────────────────────────────
-// SECTION 5: SWING POINT DETECTION
-// ─────────────────────────────────────────────
-// Pivot high/low detection on current TF
+| Parameter | Source Variable | Computation |
+|-----------|----------------|-------------|
+| Entry price | `zoneMidpoint` | Direct — strategy enters at zone midpoint on signal bar |
+| Stop loss | `fibSweepExtreme` | `fibSweepExtreme - 2` (longs) / `fibSweepExtreme + 2` (shorts) |
+| Stop distance | Derived | `math.abs(zoneMidpoint - stopPrice)` |
+| Take profit (2R) | Derived | `zoneMidpoint + 2 * stopDistance` (longs) / `zoneMidpoint - 2 * stopDistance` (shorts) |
+| Session gate | Session bools | `inLondonNY or inNYOpen or inNYAfternoon or inPowerHour` |
 
-// ─────────────────────────────────────────────
-// SECTION 6: LIQUIDITY SWEEP DETECTION
-// ─────────────────────────────────────────────
-// Sweep logic against key levels and swing points
+```pine
+// Strategy entry/exit pattern (Section 9 of strategy file):
+if barstate.isconfirmed and ssrConfStatus == "CONFIRMED"
+    bool inValidSession = inLondonNY or inNYOpen or inNYAfternoon or inPowerHour
+    if inValidSession
+        if zoneSweepDirection == "BEARISH"   // BUY setup
+            float stopPrice  = fibSweepExtreme - 2.0
+            float stopDist   = zoneMidpoint - stopPrice
+            float tpPrice    = zoneMidpoint + (2.0 * stopDist)
+            strategy.entry("SSR Long", strategy.long)
+            strategy.exit("SSR Long Exit", "SSR Long",
+                stop  = stopPrice,
+                limit = tpPrice)
 
-// ─────────────────────────────────────────────
-// SECTION 7: BREAK OF STRUCTURE (BOS) DETECTION
-// ─────────────────────────────────────────────
-// BOS logic, timeout invalidation
-
-// ─────────────────────────────────────────────
-// SECTION 8: FVG DETECTION
-// ─────────────────────────────────────────────
-// 3-candle gap identification
-
-// ─────────────────────────────────────────────
-// SECTION 9: ORDER BLOCK DETECTION
-// ─────────────────────────────────────────────
-// Last opposing candle before BOS
-
-// ─────────────────────────────────────────────
-// SECTION 10: CONFLUENCE SCORING
-// ─────────────────────────────────────────────
-// VWAP proximity, Fib alignment, HTF OB overlap
-
-// ─────────────────────────────────────────────
-// SECTION 11: HTF BIAS ENGINE
-// ─────────────────────────────────────────────
-// 4H structure HH/HL vs LH/LL, 1H BOS direction
-
-// ─────────────────────────────────────────────
-// SECTION 12: DRAWING MANAGEMENT
-// ─────────────────────────────────────────────
-// Array-based pools, cleanup functions, draw calls
-
-// ─────────────────────────────────────────────
-// SECTION 13: LABELS & TABLE
-// ─────────────────────────────────────────────
-// Bias dashboard table, sweep/BOS labels
+        else if zoneSweepDirection == "BULLISH"   // SELL setup
+            float stopPrice  = fibSweepExtreme + 2.0
+            float stopDist   = stopPrice - zoneMidpoint
+            float tpPrice    = zoneMidpoint - (2.0 * stopDist)
+            strategy.entry("SSR Short", strategy.short)
+            strategy.exit("SSR Short Exit", "SSR Short",
+                stop  = stopPrice,
+                limit = tpPrice)
 ```
 
 ---
 
-## Component Boundaries
+## Anti-Patterns to Avoid in v1.1
 
-| Component | Responsibility | Inputs | Outputs | Communicates With |
-|-----------|---------------|--------|---------|-------------------|
-| **Inputs** | All user-configurable settings | — | `input.*` variables | All components |
-| **MTF Data Requests** | Fetch 1H and 4H OHLC via `request.security()` | `syminfo.tickerid`, timeframe strings | `htf_high[]`, `htf_low[]`, `htf_close[]` series | HTF Bias Engine |
-| **Session & Key Levels** | Compute PDH/PDL/ONH/ONL; detect session windows | Daily/overnight OHLC, `time`, timezone | Level floats, `in_session` bool, `in_no_trade_zone` bool | Sweep Detection, Drawing |
-| **Swing Point Detection** | Find pivot highs/lows on current TF using `ta.pivothigh` / `ta.pivotlow` | Current TF OHLC, lookback input | `swing_high`, `swing_low`, `swing_high_bar`, `swing_low_bar` | Sweep Detection, BOS Detection |
-| **Liquidity Sweep Detection** | Detect wick-through-and-close-back on key levels | Key levels, swing points, OHLC | `sweep_active` bool, `sweep_direction`, `sweep_extreme`, `sweep_bar` | BOS Detection, Drawing |
-| **BOS Detection** | Detect 5M close beyond opposing swing after sweep | Sweep state, swing points, OHLC | `bos_active` bool, `bos_price`, `bos_bar`, `bos_direction` | FVG/OB Detection, Drawing |
-| **FVG Detection** | Identify 3-candle fair value gaps between sweep and BOS bars | OHLC, `sweep_bar`, `bos_bar` | `fvg_high`, `fvg_low`, `fvg_mid`, `fvg_direction`, `fvg_valid` | Confluence Scoring, Drawing |
-| **Order Block Detection** | Find last opposing candle before BOS | OHLC, `sweep_bar`, `bos_bar`, `bos_direction` | `ob_high`, `ob_low`, `ob_mid`, `ob_valid` | Confluence Scoring, Drawing |
-| **Confluence Scoring** | Score FVG/OB zones; check VWAP, Fib 50-79%, HTF OB overlap | Zone bounds, VWAP, HTF data, Fib levels | `confluence_count`, `setup_valid` bool | Drawing, Labels |
-| **HTF Bias Engine** | Determine 4H market structure and 1H BOS direction | MTF OHLC series | `htf_bias` ("BULLISH"/"BEARISH"/"NEUTRAL"), `ltf_bos`, `conflict_flag` | Confluence Scoring, Labels/Table |
-| **VWAP** | Session-anchored VWAP; positioning bias | Current TF OHLC, volume | `vwap_value`, `vwap_bias` | Confluence Scoring, Key Levels |
-| **Drawing Management** | Create, update, and delete all visual objects | All detection state | Boxes, lines, labels rendered on chart | — |
-| **Labels & Dashboard Table** | Bias summary table, sweep/BOS event labels | All bias/state vars | `table`, `label` objects | — |
+### Anti-Pattern 1: Inserting Signal After `bosConfirmed := false`
 
----
+**What:** Placing the signal fire block after line 1239 (`bosConfirmed := false`).
+**Why bad:** `bosConfirmed` has already been reset to false. The signal condition that reads
+`ssrConfStatus == "CONFIRMED"` would still fire, but any downstream logic reading
+`bosConfirmed` to confirm the same-bar context would read `false`, causing subtle ordering
+bugs on the first bar of a new setup.
+**Instead:** Insert signal logic between line 1235 (end of confluence block body) and
+line 1239 (`bosConfirmed := false`).
 
-## Data Flow
+### Anti-Pattern 2: Conditional `alertcondition()` Calls
 
-Candle data flows in one direction through a detection pipeline. Each stage reads raw OHLC
-and the previous stage's output state. Drawing is the terminal stage — it only consumes,
-never feeds back.
+**What:** Wrapping `alertcondition()` inside `if showSignals` or any other conditional.
+**Why bad:** Pine Script requires `alertcondition()` at unconditional top-level scope.
+Conditional calls cause a compile error in Pine v6.
+**Instead:** `alertcondition()` always fires; the condition argument (`buySignal`) is
+the gate. The user can toggle signal arrows off via `showSignals` without affecting alerts.
 
-```
-[Raw OHLC + Volume + Time]
-        │
-        ▼
-[MTF Data Requests] ─────────────────────────────────────────────┐
-        │                                                          │
-        ▼                                                          ▼
-[Session & Key Levels]                                   [HTF Bias Engine]
-  PDH/PDL/ONH/ONL                                    4H: HH/HL vs LH/LL
-  Session windows                                    1H: BOS direction
-  VWAP                                               conflict_flag
-        │                                                    │
-        ▼                                                    │
-[Swing Point Detection]                                      │
-  ta.pivothigh / ta.pivotlow                                 │
-  swing_high, swing_low                                      │
-        │                                                    │
-        ▼                                                    │
-[Liquidity Sweep Detection]                                  │
-  Wick-through + reversal logic                              │
-  sweep_active, sweep_direction, sweep_extreme               │
-        │                                                    │
-        ▼                                                    │
-[BOS Detection]                                              │
-  Close beyond opposing swing                                │
-  bos_active, bos_price, bos_bar                             │
-        │                                                    │
-        ▼                                                    │
-[FVG Detection]          [Order Block Detection]             │
-  3-candle gap            Last opposing candle before BOS    │
-  fvg_high/low/mid        ob_high/low/mid                    │
-        │                        │                           │
-        └──────────┬─────────────┘                          │
-                   ▼                                         │
-          [Confluence Scoring] ◄──────────────────────────────┘
-            VWAP proximity
-            Fib 50-79% check
-            HTF OB overlap
-            confluence_count, setup_valid
-                   │
-                   ▼
-          [Drawing Management]
-            Boxes (FVG, OB zones, key level bands)
-            Lines  (BOS line, sweep wick, VWAP, PDH/PDL/ONH/ONL)
-            Labels (sweep marker, BOS arrow, zone label)
-            Table  (HTF bias dashboard)
-```
+### Anti-Pattern 3: Signal Labels Outside the Drawing Pool
 
-Key pipeline rules:
-- BOS detection only activates when `sweep_active == true` (sweep must precede BOS)
-- FVG/OB detection only scans the range `[sweep_bar, bos_bar]` (not the full chart)
-- Confluence scoring only runs when `fvg_valid OR ob_valid` (zone must exist first)
-- Drawing only executes when state has changed or `barstate.islast` (no-op on non-event bars)
-- All `request.security()` calls execute unconditionally on every bar (Pine Script requirement)
+**What:** Assuming signal labels are lightweight and skip pool management.
+**Why bad:** Over a full backtest history (months of bars), 1-3 signals per day becomes
+hundreds of labels. TradingView's 500-label hard limit applies to the total across all
+label types in the script.
+**Instead:** Push signal labels into `labelPool` with the existing FIFO cap. Because signal
+labels are more important than session start labels, use a dedicated `signalLabelPool` with
+its own small cap (e.g., 50) and keep session labels separate.
 
----
+### Anti-Pattern 4: Redeclaring State Variables in the Strategy File
 
-## Patterns to Follow
+**What:** Reusing the exact same variable names (e.g., `var bool bosConfirmed`) in both
+indicator and strategy and then trying to reference one from the other.
+**Why bad:** They are different files, different compilation contexts. There is no sharing.
+The strategy's `bosConfirmed` is a completely independent variable that must be maintained
+independently.
+**Instead:** Accept that the strategy duplicates detection logic. Comment clearly that a
+given block is "replicated from indicator, kept in sync manually."
 
-### Pattern 1: `var` Array-Based Drawing Pool
+### Anti-Pattern 5: Using `strategy.entry()` with `when=` Instead of an `if` Gate
 
-Pine Script enforces drawing object limits (500 boxes, 500 lines, 500 labels per script).
-The standard pattern is to maintain a `var` array of drawing objects, append on creation,
-and shift-delete from the front when the array exceeds a configured max.
+**What:** Using `strategy.entry("SSR Long", strategy.long, when=buySignal)` and calling
+it unconditionally every bar.
+**Why bad:** When `buySignal` is false, `when=false` means no entry fires, but Pine still
+evaluates the call context. In practice this is fine, but the session gate (no entries
+during Midday Chop) must still be an explicit `if` to prevent "no session" phantom entries
+on historical bars where session booleans may have edge-case timing.
+**Instead:** Gate with `if inValidSession` explicitly before `strategy.entry()`.
 
+### Anti-Pattern 6: `ssrConfStatus` Reset Timing Mismatch
+
+**What:** The strategy reads `ssrConfStatus == "CONFIRMED"` but the indicator resets
+`ssrConfStatus` to `"PENDING"` at the start of a new sweep cycle (when sweep becomes active
+again). If the strategy file does not replicate this same reset logic, it can fire a stale
+signal on the wrong bar.
+**Why bad:** The strategy will enter a second trade when a new sweep fires, using the old
+zone data from the previous setup.
+**Instead:** Replicate the exact reset block from the indicator:
 ```pine
-var box[] fvg_boxes = array.new<box>()
-
-// On FVG detection event:
-if fvg_detected
-    new_box = box.new(left=fvg_start_bar, top=fvg_high, right=bar_index, bottom=fvg_low,
-                      bgcolor=color.new(color.green, 80), border_color=color.green)
-    array.push(fvg_boxes, new_box)
-    // Enforce max count — delete oldest when over limit
-    if array.size(fvg_boxes) > max_fvg_display
-        box.delete(array.shift(fvg_boxes))
-```
-
-Apply this pattern to: FVG boxes, OB boxes, BOS lines, sweep labels, key level lines.
-Each zone type gets its own dedicated array. Never mix drawing types in one array.
-
-### Pattern 2: Unconditional MTF Requests at Top Level
-
-`request.security()` must never be inside an `if` block or a function that is conditionally
-called. Wrap in a function that is called unconditionally, or call directly at script scope.
-
-```pine
-// CORRECT — called at top level, result used conditionally later
-[htf4h_high, htf4h_low, htf4h_close] = request.security(syminfo.tickerid, "240",
-    [high, low, close], lookahead=barmerge.lookahead_off)
-
-// WRONG — inside conditional
-// if show_htf_bias
-//     htf4h_close = request.security(...)  // Pine will error or behave unexpectedly
-```
-
-### Pattern 3: Confirmed-Bar Logic with `barstate.isconfirmed`
-
-All detection logic (sweeps, BOS, FVG, OB) should trigger only on confirmed (closed) bars,
-not on the currently forming bar. This prevents false signals on intrabar wicks that later
-resolve differently.
-
-```pine
-if barstate.isconfirmed
-    // Run all detection logic here
-    detect_sweep()
-    detect_bos()
-    detect_fvg()
-```
-
-### Pattern 4: State Machine for SSR Sequence
-
-The SSR setup is a four-phase sequential state machine. A single `var int ssr_phase`
-variable (or equivalent booleans) gates which detection logic is active.
-
-```pine
-// SSR phases: 0 = watching, 1 = sweep seen, 2 = bos seen, 3 = zone active, 4 = setup valid
-var int ssr_phase = 0
-var int sweep_bar_idx = na
-var float sweep_extreme = na
-var string sweep_direction = na
-
-// Advance phase only forward; reset on timeout or invalidation
-if ssr_phase == 0 and sweep_detected
-    ssr_phase := 1
-    sweep_bar_idx := bar_index
-else if ssr_phase == 1 and bos_detected
-    ssr_phase := 2
-else if ssr_phase == 1 and (bar_index - sweep_bar_idx) > bos_timeout_bars
-    ssr_phase := 0  // timeout invalidation
-```
-
-### Pattern 5: Extend Right on Key Level Lines
-
-PDH, PDL, ONH, ONL, and VWAP are horizontal reference lines that should extend to the right
-edge of the chart. Use `line.new()` with `extend=extend.right` rather than setting the
-`x2` parameter to `bar_index`. Update these lines' `y` values on each day-open bar rather
-than deleting and recreating them each bar.
-
-```pine
-var line pdh_line = na
-if is_new_day
-    line.delete(pdh_line)
-    pdh_line := line.new(x1=bar_index, y1=prev_day_high, x2=bar_index + 1,
-                         y2=prev_day_high, extend=extend.right,
-                         color=color.new(color.blue, 0), width=1, style=line.style_dashed)
-```
-
-### Pattern 6: Session Detection via `time()` Function
-
-Use the built-in `time()` function with a session string and timezone to gate trading-session
-logic. NQ/MNQ requires Eastern Time (America/New_York).
-
-```pine
-london_ny_overlap = time("5", "0800-1030", "America/New_York")
-ny_open           = time("5", "0930-1100", "America/New_York")
-in_primary_session = not na(london_ny_overlap) or not na(ny_open)
-```
-
-### Pattern 7: `ta.pivothigh` / `ta.pivotlow` for Swing Detection
-
-Pine's built-in pivot functions detect swing highs/lows with a configurable left/right bar
-lookback. They return `na` when no pivot is found at the current bar. Because they look
-`right` bars into the future, confirmed swing highs are detected `right` bars after they
-form — this lag must be accounted for in BOS detection.
-
-```pine
-swing_h = ta.pivothigh(high, pivot_left, pivot_right)
-swing_l = ta.pivotlow(low, pivot_left, pivot_right)
-// swing_h is non-na pivot_right bars AFTER the actual swing high bar
-// Use bar_index - pivot_right to get the actual swing bar index
+// In strategy, at sweep promotion to ACTIVE:
+ssrSweepStatus := "ACTIVE"
+ssrBosStatus   := "PENDING"
+ssrZoneStatus  := "PENDING"
+ssrConfStatus  := "PENDING"
 ```
 
 ---
 
-## Anti-Patterns to Avoid
+## Component Build Order for v1.1
 
-### Anti-Pattern 1: Conditional `request.security()` Calls
+Dependencies determine sequencing. The signal layer in the indicator file is simpler than
+the companion strategy file because the indicator already has all prerequisite state.
 
-**What:** Placing `request.security()` inside `if` blocks, ternary expressions, or
-functions that are not always called.
-**Why bad:** Pine Script evaluates all security calls in a fixed order at startup.
-Conditional calls cause incorrect data, security ID errors, or Pine compilation failures.
-**Instead:** Always call `request.security()` unconditionally at the top of the script,
-store results in variables, then use those variables conditionally.
+### Phase A: Signal Layer (indicator file modifications)
 
-### Anti-Pattern 2: Unbounded Drawing Creation
+```
+Step A1 — Add toggle input (INPUTS section, GRP_DETECT group)
+  File: NQ_SSR_Indicator.pine
+  Type: MODIFY (add 1 line after line 27)
+  Dep: none
+  Risk: zero — adding an input does not affect existing logic
 
-**What:** Creating a new `box`, `line`, or `label` every bar without deleting old ones.
-**Why bad:** TradingView enforces a hard limit of 500 boxes, 500 lines, and 500 labels.
-Exceeding these causes the oldest drawings to silently disappear, breaking the visual.
-**Instead:** Use the array-pool pattern (Pattern 1) with a configurable `max_display` cap.
-Typical safe limits: 50 FVG boxes, 20 OB boxes, 100 lines, 50 labels — well below the 500 ceiling.
+Step A2 — Declare signal vars (after confluence var declarations)
+  File: NQ_SSR_Indicator.pine
+  Type: ADD (2 var declarations)
+  Dep: A1 (showSignals input must exist before signal drawing references it)
+  Risk: low — var declarations are inert until assigned
 
-### Anti-Pattern 3: Recomputing HTF Swing Structure Every Bar
+Step A3 — Insert signal fire block (after line 1235, before line 1239)
+  File: NQ_SSR_Indicator.pine
+  Type: ADD inside existing if-block (inside if bosConfirmed and barstate.isconfirmed)
+  Dep: A2 (vars must exist), all Phase 5 state already computed
+  Risk: medium — inserting inside the most complex block; test that bosConfirmed := false
+        on line 1239 still fires correctly on the bar after signal fires
 
-**What:** Running a full swing-point scan over HTF data on every bar using a loop.
-**Why bad:** Pine Script has a computation time limit per bar. Scanning 500+ bars of 4H
-data to rebuild structure every 5M bar will hit the limit and cause script errors or slowness.
-**Instead:** Use `var` to store the last known HTF swing state and update it only when
-`request.security()` returns a new confirmed pivot (incremental update, not full scan).
+Step A4 — Add alertcondition() calls (after the signal fire block, still at top scope)
+  File: NQ_SSR_Indicator.pine
+  Type: ADD (2 lines, unconditional)
+  Dep: A3 (buySignal / sellSignal vars must be assigned before alertcondition references them)
+  Risk: low — alertcondition() is read-only; does not affect detection logic
 
-### Anti-Pattern 4: Using `barstate.islast` for All Detection Logic
+Step A5 — Visual validation on chart
+  Confirm: signals appear only when all 4 SSR phases confirm
+  Confirm: buy = green up arrow, sell = red down arrow
+  Confirm: no signal fires outside valid sessions
+  Confirm: alert dialog shows both SSR Buy and SSR Sell as separate wirable options
+```
 
-**What:** Wrapping detection code in `barstate.islast` to "run once on the last bar."
-**Why bad:** Pine Script is bar-replay based. Detection logic must accumulate state
-bar-by-bar. If you only run detection on the last bar, you have no historical state and
-the script produces no output on replay or historical bars.
-**Instead:** Run detection on every `barstate.isconfirmed` bar; use `barstate.islast` only
-for drawing operations that should only render at the current live position.
+### Phase B: Companion Strategy File (new file)
 
-### Anti-Pattern 5: Hardcoded Bar Lookbacks for Session Highs/Lows
+```
+Step B1 — Scaffold strategy() declaration + inputs
+  File: NQ_SSR_Strategy.pine (create new)
+  Type: NEW
+  Dep: none
+  Note: strategy(default_qty_type=strategy.fixed, default_qty_value=1, ...)
+        commission_value=2.0 (round-trip NQ commissions)
+        slippage=2 (2-tick slippage)
 
-**What:** Using `ta.highest(high, 78)` to find "yesterday's high" assuming 78 bars = 1 day.
-**Why bad:** NQ futures trade nearly 24 hours. The number of bars in a prior day varies
-by chart timeframe and is not reliably constant. Session boundaries shift with DST.
-**Instead:** Use `time()` with session strings to detect day boundaries, then track
-high/low with `var` variables that reset on each new session open.
+Step B2 — Replicate MTF requests (identical to indicator lines 52–91)
+  File: NQ_SSR_Strategy.pine
+  Type: NEW (copy from indicator, strip comments referencing phase numbers)
+  Dep: B1
+  Risk: low — MTF calls are self-contained
 
-### Anti-Pattern 6: Drawing FVG Boxes That Extend Forever
+Step B3 — Replicate session detection + key levels (identical to indicator lines 93–393)
+  File: NQ_SSR_Strategy.pine
+  Type: NEW (copy detection logic, remove all drawing/label calls)
+  Dep: B2
+  Risk: low — pure state computation with no drawing dependencies
 
-**What:** Creating FVG/OB zone boxes with `extend=extend.right` so they stretch across
-the entire chart.
-**Why bad:** FVG zones are consumed (invalidated) when price trades through them. Extending
-boxes forever makes it impossible to see which zones are still active vs. already touched.
-**Instead:** Track each zone's status. On each bar, check if price has entered the zone.
-If touched, either delete the box, change its color to "mitigated," or stop extending it
-by setting `box.set_right(b, bar_index)` at the bar the zone was first touched.
+Step B4 — Replicate sweep state machine (identical to indicator lines 569–814)
+  File: NQ_SSR_Strategy.pine
+  Type: NEW (copy detection logic, remove label.new() sweep marker calls)
+  Dep: B3 (session bools, key level vars must exist)
+  Risk: medium — sweep state machine is complex; must preserve ssrConfStatus reset logic
+
+Step B5 — Replicate BOS detection (identical to indicator lines 816–915)
+  File: NQ_SSR_Strategy.pine
+  Type: NEW (copy detection logic, remove line.new() / label.new() BOS drawing calls)
+  Dep: B4 (sweepActive must be set before BOS block runs)
+  Risk: medium — zoneSearchFromBar / fibSweepExtreme preserve block must be copied exactly
+
+Step B6 — Replicate zone scan + confluence scoring (identical to indicator lines 946–1240)
+  File: NQ_SSR_Strategy.pine
+  Type: NEW (copy logic, remove all box.new() / line.new() calls)
+  Dep: B5 (bosConfirmed, zoneSearchFromBar must be set)
+  Risk: medium — confluence scoring references HTF vars from B2; verify all vars in scope
+
+Step B7 — Add strategy entry/exit block (Section 9, new code)
+  File: NQ_SSR_Strategy.pine
+  Type: NEW (no analog in indicator)
+  Dep: B6 (ssrConfStatus, zoneMidpoint, fibSweepExtreme, zoneSweepDirection must be set)
+  Risk: low — strategy.entry/exit is straightforward given pre-computed params
+
+Step B8 — Backtest validation
+  Run on 5M NQ1! chart, 2+ years of history
+  Confirm: entries appear only after confirmed SSR sequences
+  Confirm: stop = sweep extreme ± 2pts; TP = 2R from entry
+  Confirm: no entries during Midday Chop (11:00–13:30 ET)
+  Confirm: no overnight entries
+  Confirm: trade count and direction match manual chart review of known setups
+```
 
 ---
 
-## Component Build Order (Phase Dependencies)
+## Drawing Budget Impact (v1.1 additions)
 
-The components form a strict dependency graph. Building in this order avoids rework.
+The indicator currently uses approximately 65 lines, 80 labels, 80 boxes (well under 500 each).
+Signal arrows are labels; they add modest load.
 
-```
-1. FOUNDATION (no dependencies)
-   ├── Inputs & configuration
-   ├── Session detection & key levels (PDH/PDL/ONH/ONL)
-   └── VWAP
+| New Drawing Type | Object Type | Added Count | Pool Strategy |
+|-----------------|-------------|-------------|---------------|
+| Buy signal arrow | `label` | ~1-3 per day | Dedicated `signalLabelPool`, cap=50 |
+| Sell signal arrow | `label` | ~1-3 per day | Same `signalLabelPool` |
+| **Total new labels** | | ~50 max on chart | Within 500 limit |
 
-2. MTF LAYER (depends on: Foundation)
-   ├── MTF data requests (request.security wiring)
-   └── HTF Bias Engine (4H structure, 1H BOS)
+No new lines or boxes are added by the signal layer.
 
-3. DETECTION LAYER (depends on: Foundation)
-   ├── Swing point detection (ta.pivothigh/pivotlow)
-   ├── Liquidity sweep detection (depends on: Swing + Key Levels)
-   └── BOS detection (depends on: Sweep + Swing)
-
-4. ZONE LAYER (depends on: Detection Layer)
-   ├── FVG detection (depends on: BOS — scans sweep→BOS range)
-   └── Order Block detection (depends on: BOS — finds last OB before BOS)
-
-5. SCORING LAYER (depends on: Zone Layer + MTF Layer + Foundation)
-   └── Confluence scoring (VWAP + Fib + HTF OB overlap)
-
-6. PRESENTATION LAYER (depends on: all above)
-   ├── Drawing management (all visual objects)
-   └── Labels & dashboard table
-```
-
-**Critical build rule:** Do not start Section 8 (FVG) or Section 9 (OB) until Section 7
-(BOS) is confirmed working — FVG and OB detection both depend on `bos_bar` being accurate.
-A wrong `bos_bar` causes zone detection to scan the wrong candle range.
+The strategy file has zero drawing budget concerns — `strategy()` scripts do not inherit
+the same drawing limit interaction as `indicator()` scripts during backtesting.
 
 ---
 
-## Drawing Budget Allocation
+## Synchronization Risk: Indicator vs Strategy
 
-TradingView limits: **500 boxes, 500 lines, 500 labels** per script (Pine Script v6 default
-max_boxes_count, max_lines_count, max_labels_count can be set in `indicator()` call up to 500).
+Because the strategy replicates the indicator's detection logic as a copy, any future change
+to SSR detection rules (e.g., adjusting the Fibonacci range from 50-79% to 50-65%) must be
+applied to both files manually. There is no mechanism to enforce this in Pine Script.
 
-| Drawing Type | Object Type | Max Count | Cleanup Strategy |
-|--------------|-------------|-----------|-----------------|
-| FVG zones | `box` | 50 | Shift-delete oldest when array > 50 |
-| OB zones | `box` | 20 | Shift-delete oldest when array > 20 |
-| Breaker zones | `box` | 10 | Shift-delete oldest when array > 10 |
-| Key levels (PDH/PDL/ONH/ONL) | `line` | 4 fixed | Delete + recreate on new trading day |
-| VWAP line | `line` | 1 fixed | Update `y` value each bar |
-| BOS event lines | `line` | 20 | Shift-delete oldest when array > 20 |
-| Sweep wick markers | `line` | 20 | Shift-delete oldest |
-| Swing point labels | `label` | 30 | Shift-delete oldest |
-| Sweep event labels | `label` | 20 | Shift-delete oldest |
-| BOS arrow labels | `label` | 20 | Shift-delete oldest |
-| Dashboard table | `table` | 1 fixed | Update cells in-place |
-| **Total boxes** | | **80** | Well under 500 limit |
-| **Total lines** | | **65** | Well under 500 limit |
-| **Total labels** | | **71** | Well under 500 limit |
-
-Set in `indicator()` call:
+**Mitigation:** Version-comment both files with a shared version string. When editing either:
 ```pine
-indicator("NQ SSR", overlay=true, max_boxes_count=100, max_lines_count=100, max_labels_count=100)
+// SSR detection logic v1.1 — keep in sync with NQ_SSR_Indicator.pine / NQ_SSR_Strategy.pine
 ```
+
+This is the accepted cost of Pine Script's lack of module imports for private scripts.
 
 ---
 
 ## Scalability Considerations
 
-| Concern | Current Scope (5M NQ) | If Adding More TFs | If Adding More Instruments |
-|---------|-----------------------|--------------------|---------------------------|
-| MTF requests | 2 (`request.security` calls for 1H, 4H) | Each TF = 1 more call; Pine limits to ~40 calls | Each instrument adds calls; stay under 40 total |
-| Drawing count | ~80 boxes/lines/labels | Separate indicator per TF | Separate indicator per instrument |
-| Computation | Light (pivot lookback ~5-10 bars) | Increases with HTF swing history | Linear per instrument |
-| State variables | ~30 `var` declarations | +10-15 per TF added | +30 per instrument |
-
-The single-file, single-instrument design is the correct scope for v1. Multi-instrument
-support would require a separate indicator instance pinned to each symbol — Pine Script
-cannot query multiple instruments simultaneously beyond the `request.security()` call limit.
+| Concern | v1.1 Scope | Future Consideration |
+|---------|------------|----------------------|
+| Signal frequency | 1-3 per day max; pool cap=50 handles months of history | None needed |
+| `alertcondition` limit | Pine v6 allows up to 100 alertcondition calls; 2 used | Headroom for future alert types |
+| Strategy computation | SSR detection adds ~20% computation vs indicator alone | Monitor for "Script too slow" error on 1M charts |
+| Sync maintenance | 2 files to update on logic changes | Consider extracting to a public Pine library in v2 if logic stabilizes |
 
 ---
 
-## Key Architectural Decisions
+## Key Architectural Decisions for v1.1
 
 | Decision | Rationale |
 |----------|-----------|
-| Single `.pine` file (no library split) | Library publishing requires public visibility; single file is simpler for private use |
-| `var` arrays for all drawing pools | Required to manage drawing count within TradingView limits |
-| `barstate.isconfirmed` gate on all detection | Eliminates false signals from intrabar wicks |
-| State machine pattern for SSR phases | Enforces the sequential nature of the 4-phase SSR setup |
-| Unconditional MTF calls at top level | Pine Script requirement — conditional security calls cause errors |
-| `time()` with "America/New_York" for session gating | NQ/MNQ futures require ET timezone; handles DST automatically |
-| Incremental HTF state updates (not full rescan) | Avoids hitting Pine computation limits on complex indicators |
+| Signal fires at same bar as bosConfirmed / ssrConfStatus = CONFIRMED | Single-bar pulse model is consistent with existing booleans (bosConfirmed, sweepActive). No delayed-bar complexity. |
+| Signal gated on session booleans (not just ssrConfStatus) | Strategy rules prohibit entries during Midday Chop. The indicator must reflect this. Midday signals would mislead the trader. |
+| `alertcondition()` at top scope, not inside `if showSignals` | Pine v6 compile requirement — conditional alertcondition() causes errors. Toggle only controls visual arrows. |
+| Separate `signalLabelPool` from shared `labelPool` | Protects signal labels from being FIFO-evicted by high-frequency session labels. Signals are more important to retain. |
+| Strategy uses `zoneMidpoint` as entry price | Matches the strategy document's "Entry Method 2: Limit Order at zone midpoint." Provides consistent, backtestable entry. |
+| Stop at `fibSweepExtreme ± 2` | `fibSweepExtreme` is already preserved by the indicator's Phase 3 pre-clear block (line 907). Direct reuse. |
+| Strategy file copies detection logic verbatim | Pine Script has no private module system. Full copy is the only option. Version comments enforce sync discipline. |
+| No drawing code in strategy file | `strategy()` scripts don't need drawings for backtesting. Removing them makes the file 30-40% smaller and easier to audit. |
 
 ---
 
 ## Sources
 
-- Pine Script v6 Language Reference Manual (training knowledge, HIGH confidence)
-- Pine Script v6 User Manual — Script Structure, Drawings, Timeframes chapters (HIGH confidence)
-- TradingView Pine Script drawing limits: 500 boxes/lines/labels max per script (HIGH confidence)
-- `request.security()` top-level requirement: documented Pine Script behavior (HIGH confidence)
-- `ta.pivothigh` / `ta.pivotlow` lag behavior: documented in Pine reference (HIGH confidence)
-- SSR setup structure and phase definitions: `NQ_Strategy_ClaudeCode.md` (project document)
+- `NQ_SSR_Indicator.pine` — full source read, lines 1–1505 (HIGH confidence, primary source)
+- `NQ_Strategy_ClaudeCode.md` — strategy rules for entry/stop/target parameters (HIGH confidence)
+- `.planning/PROJECT.md` — v1.1 milestone requirements (HIGH confidence)
+- `.planning/REQUIREMENTS.md` — ALRT-01/02, ENTR-01/02 requirement definitions (HIGH confidence)
+- Pine Script v6 Language Reference — `alertcondition()` top-level requirement, `strategy.entry()` / `strategy.exit()` API (HIGH confidence, training knowledge through August 2025)
+- Pine Script v6 User Manual — confirmed: no module/import system for private scripts (HIGH confidence)
