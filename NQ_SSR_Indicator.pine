@@ -1379,3 +1379,79 @@ if barstate.islast
             bgcolor = color.new(color.black, 100))
         table.cell(biasTable, 1, 6, "",
             bgcolor = color.new(color.black, 100))
+
+// ── SSR STATUS PANEL ──────────────────────────────────────────────────────────
+// SSRP-01 through SSRP-04: Four-phase pipeline tracker panel in top-right corner.
+// Structure: 5 rows × 2 columns — header row + 4 phase rows (Sweep/BOS/Zone/Confluence).
+// Pattern: identical to biasTable above — var table declared once, all table.cell()
+//   calls gated inside barstate.islast to prevent O(N) recreation on every bar.
+// Position: position.top_right — no conflict with biasTable at position.bottom_right.
+
+var table ssrTable = table.new(
+    position.top_right, 2, 5,
+    bgcolor      = color.new(color.black, 20),
+    border_color = color.new(color.gray,  40),
+    border_width = 1,
+    frame_color  = color.new(color.gray,  40),
+    frame_width  = 1
+)
+
+if barstate.islast
+    // Pre-compute status colors (matches biasTable palette for visual consistency)
+    color bgPending   = color.new(color.gray,   40)   // PENDING — neutral gray
+    color bgActive    = color.new(color.orange, 68)   // ACTIVE  — amber (Midday Chop match)
+    color bgConfirmed = color.new(color.green,  20)   // CONFIRMED — green
+    color bgInvalid   = color.new(color.red,    20)   // INVALID  — red
+    color bgHeader    = color.new(color.gray,   50)   // header row background
+    color bgLabel     = color.new(color.gray,   60)   // phase name column background
+
+    // Inline status → bgcolor helper (ternary covers all 4 states — no ghost cells)
+    // Applied identically in all 4 status cells below.
+
+    // Row 0: Header — both cells always written (CRITICAL: write both to avoid ghost cells)
+    table.cell(ssrTable, 0, 0, "SSR STATUS",
+        text_color = color.white, text_size = size.small,
+        bgcolor    = bgHeader)
+    table.cell(ssrTable, 1, 0, "",
+        bgcolor = bgHeader)
+
+    // Row 1: Sweep phase
+    table.cell(ssrTable, 0, 1, "Sweep",
+        text_color = color.white, text_size = size.small,
+        bgcolor    = bgLabel)
+    table.cell(ssrTable, 1, 1, ssrSweepStatus,
+        text_color = color.white, text_size = size.small,
+        bgcolor    = ssrSweepStatus == "CONFIRMED" ? bgConfirmed :
+                     ssrSweepStatus == "INVALID"   ? bgInvalid   :
+                     ssrSweepStatus == "ACTIVE"    ? bgActive    : bgPending)
+
+    // Row 2: BOS phase
+    table.cell(ssrTable, 0, 2, "BOS",
+        text_color = color.white, text_size = size.small,
+        bgcolor    = bgLabel)
+    table.cell(ssrTable, 1, 2, ssrBosStatus,
+        text_color = color.white, text_size = size.small,
+        bgcolor    = ssrBosStatus == "CONFIRMED" ? bgConfirmed :
+                     ssrBosStatus == "INVALID"   ? bgInvalid   :
+                     ssrBosStatus == "ACTIVE"    ? bgActive    : bgPending)
+
+    // Row 3: Zone phase
+    table.cell(ssrTable, 0, 3, "Zone",
+        text_color = color.white, text_size = size.small,
+        bgcolor    = bgLabel)
+    table.cell(ssrTable, 1, 3, ssrZoneStatus,
+        text_color = color.white, text_size = size.small,
+        bgcolor    = ssrZoneStatus == "CONFIRMED" ? bgConfirmed :
+                     ssrZoneStatus == "INVALID"   ? bgInvalid   :
+                     ssrZoneStatus == "ACTIVE"    ? bgActive    : bgPending)
+
+    // Row 4: Confluence phase
+    table.cell(ssrTable, 0, 4, "Confluence",
+        text_color = color.white, text_size = size.small,
+        bgcolor    = bgLabel)
+    table.cell(ssrTable, 1, 4, ssrConfStatus,
+        text_color = color.white, text_size = size.small,
+        bgcolor    = ssrConfStatus == "CONFIRMED" ? bgConfirmed :
+                     ssrConfStatus == "INVALID"   ? bgInvalid   :
+                     ssrConfStatus == "ACTIVE"    ? bgActive    : bgPending)
+// ─────────────────────────────────────────────────────────────────────────────
