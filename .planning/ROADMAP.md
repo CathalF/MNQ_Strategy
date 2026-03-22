@@ -92,7 +92,11 @@ Plans:
   2. A zone is visually flagged as valid only when the confluence count is >= 1; zones with zero confluence are marked or suppressed
   3. Panel resets to all-pending state after a setup completes (price reaches zone) or is invalidated (timeout or no zone)
   4. Confluence check logic correctly identifies: zone within 5 pts of VWAP, zone within the 50-79% Fibonacci retracement of the impulse leg, and zone overlapping a 15M or 1H order block
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 05-01-PLAN.md — MTF pre-work (htf1h_open tuple expansion, fibSweepExtreme preservation), confluence state vars, box reference vars (lastFvgBox/lastObBox), CONF-01/02/03/04 scoring block, box border mutation, SSR state var updates
+- [ ] 05-02-PLAN.md — SSR STATUS panel table declaration (top-right, 5 rows x 2 cols), barstate.islast rendering block for all 4 phase rows, visual checkpoint
 
 ### Phase 6: Polish and Toggles
 **Goal**: Every visual component can be individually toggled on/off via input settings, directional color-coding is consistent across all drawing types, and the indicator is validated across multiple timeframes and a DST boundary.
@@ -115,5 +119,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
 | 3. Sweep and BOS Detection | 2/2 | Complete   | 2026-03-16 |
 | 4. Zone Detection | 2/2 | Complete   | 2026-03-16 |
-| 5. Confluence and SSR Status Panel | 0/TBD | Not started | - |
+| 5. Confluence and SSR Status Panel | 0/2 | Not started | - |
 | 6. Polish and Toggles | 0/TBD | Not started | - |
