@@ -12,8 +12,8 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **FNDN-01**: Indicator declares max drawing limits (boxes, lines, labels) in `indicator()` call
 - [x] **FNDN-02**: Drawing objects are managed via array pools with FIFO cleanup to prevent hitting TradingView limits
 - [x] **FNDN-03**: All pattern detection uses `barstate.isconfirmed` gating to prevent repainting
-- [ ] **FNDN-04**: User can toggle each major component on/off via input settings
-- [ ] **FNDN-05**: Consistent directional color-coding throughout (bullish=green, bearish=red)
+- [x] **FNDN-04**: User can toggle each major component on/off via input settings
+- [x] **FNDN-05**: Consistent directional color-coding throughout (bullish=green, bearish=red)
 
 ### Key Levels
 
@@ -133,8 +133,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FNDN-01 | Phase 1 | Complete (01-01) |
 | FNDN-02 | Phase 1 | Complete (01-01) |
 | FNDN-03 | Phase 1 | Complete (01-01) |
-| FNDN-04 | Phase 6 | Pending |
-| FNDN-05 | Phase 6 | Pending |
+| FNDN-04 | Phase 6 | Complete |
+| FNDN-05 | Phase 6 | Complete |
 | LVLS-01 | Phase 1 | Complete |
 | LVLS-02 | Phase 1 | Complete |
 | LVLS-03 | Phase 1 | Complete |
