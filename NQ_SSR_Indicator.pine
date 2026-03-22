@@ -889,6 +889,8 @@ var float  obTop    = na
 var float  obBottom = na
 var bool   obFound  = false
 var float  fibSweepExtreme = na   // Phase 5: sweep wick preserved before sweepExtremePrice := na
+var box    lastFvgBox  = na   // Phase 5: reference to last drawn FVG box for border mutation
+var box    lastObBox   = na   // Phase 5: reference to last drawn OB box for border mutation
 
 // Phase 5 exposure variables
 var bool   zoneActive   = false   // true when >= 1 zone found for current setup
@@ -898,6 +900,15 @@ var float  zoneLow      = na      // union min bottom across all found zones
 var float  zoneMidpoint = na      // midpoint of primary zone (first FVG, or OB if no FVG)
 var bool   fvgActive    = false   // true if at least one FVG was found
 var bool   obActive     = false   // true if OB was found
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── CONFLUENCE STATE ─────────────────────────────────────────────────────────
+// Phase 5: SSR panel state strings — four-phase pipeline tracker.
+// Initialized to PENDING; updated atomically on bosConfirmed bar and on reset events.
+var string ssrSweepStatus = "PENDING"
+var string ssrBosStatus   = "PENDING"
+var string ssrZoneStatus  = "PENDING"
+var string ssrConfStatus  = "PENDING"
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── ZONE SCAN ────────────────────────────────────────────────────────────────
@@ -967,6 +978,8 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
                 text_valign  = text.align_center
             )
             array.push(boxPool, fvgBox)
+            if fvgCount == 0   // only track the FIRST FVG found (primary zone for Phase 5)
+                lastFvgBox := fvgBox
             if array.size(boxPool) > MAX_BOX_OBJECTS
                 box.delete(array.shift(boxPool))
 
@@ -1045,6 +1058,7 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
             text_valign  = text.align_center
         )
         array.push(boxPool, obBox)
+        lastObBox := obBox
         if array.size(boxPool) > MAX_BOX_OBJECTS
             box.delete(array.shift(boxPool))
 
