@@ -1,36 +1,36 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.0
-milestone_name: milestone
-status: verifying
-stopped_at: Completed 06-01 polish-and-toggles — Phase 6 complete, v1.0 milestone reached
-last_updated: "2026-03-22T20:59:27.698Z"
-last_activity: 2026-03-22 — Completed 06-01 Polish and Toggles (Phase 6 complete)
+milestone: v1.1
+milestone_name: Signals & Backtest
+status: planning
+stopped_at: Milestone v1.1 started — defining requirements
+last_updated: "2026-03-22T00:00:00.000Z"
+last_activity: 2026-03-22 — Milestone v1.1 Signals & Backtest started
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 12
-  completed_plans: 12
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-03-15)
+See: .planning/PROJECT.md (updated 2026-03-22)
 
 **Core value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
-**Current focus:** Complete — v1.0 milestone reached
+**Current focus:** v1.1 Signals & Backtest — defining requirements
 
 ## Current Position
 
-Phase: 6 of 6 complete (Polish and Toggles)
-Plan: Phase 6 Plan 1 complete (1/1 plans in phase)
-Status: 06-01 toggle inputs human-verified — Phase 6 fully complete, v1.0 milestone reached
-Last activity: 2026-03-22 — Completed 06-01 Polish and Toggles (Phase 6 complete)
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-03-22 — Milestone v1.1 Signals & Backtest started
 
-Progress: [██████████] 100%
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
