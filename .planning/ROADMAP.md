@@ -106,7 +106,10 @@ Plans:
   1. Toggling any component (key levels, session zones, sweeps, BOS, FVGs, OBs, bias panel, SSR panel) on or off via the indicator settings immediately shows or hides that component without errors or leftover drawings
   2. Bullish elements are consistently green and bearish elements consistently red across every drawing type (sweep markers, BOS arrows, FVG boxes, OB boxes, bias panel entries)
   3. Indicator loads and functions correctly on 1M, 5M, 15M, and 1H chart timeframes — MTF data pulls without errors on all of them
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 06-01-PLAN.md — Toggle inputs + drawing gates: declare 8 input.bool() toggles in 4 groups, wire all drawing creation sites, color audit + MTF validation checklist
 
 ## Progress
 
