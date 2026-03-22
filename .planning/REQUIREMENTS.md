@@ -1,187 +1,124 @@
 # Requirements: NQ SSR TradingView Indicator
 
 **Defined:** 2026-03-15
+**Updated:** 2026-03-22 (v1.1 requirements added)
 **Core Value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
 
-## v1 Requirements
+## v1.1 Requirements
 
-Requirements for initial release. Each maps to roadmap phases.
+Requirements for v1.1 milestone: Signals & Backtest.
+
+### Signal Layer
+
+- [ ] **SIGNAL-01**: Buy signal arrow (green arrowup style) appears below the signal bar when all 4 SSR phases confirm a bullish setup (confluence ≥ 1)
+- [ ] **SIGNAL-02**: Sell signal arrow (red arrowdown style) appears above the signal bar when all 4 SSR phases confirm a bearish setup (confluence ≥ 1)
+- [ ] **SIGNAL-03**: Signal label displays zone midpoint price and confluence count on the chart (e.g. "SSR BUY | 19875.50 | Conf:2")
+- [ ] **SIGNAL-04**: User can show/hide signal arrows and labels via showSignals input toggle (9th toggle, consistent with existing 8-toggle pattern)
+
+### Alert Layer
+
+- [ ] **ALRT-01**: alertcondition() fires for buy signals as a separately wirable condition in TradingView's alert dialog
+- [ ] **ALRT-02**: alertcondition() fires for sell signals as a separately wirable condition in TradingView's alert dialog
+- [ ] **ALRT-03**: Alert message includes ticker symbol, bar time, zone midpoint price, and stop reference price
+
+### Strategy Script
+
+- [ ] **STRAT-01**: Companion strategy() script file configured for MNQ: initial_capital=50000, commission per contract, slippage, pyramiding=0
+- [ ] **STRAT-02**: Full SSR detection pipeline replicated verbatim in the strategy script (no simplification) so entry triangles match indicator signal arrows on the same chart
+- [ ] **STRAT-03**: Strategy respects session gates — no entries during Midday Chop (11:00–13:30 ET) or overnight
+- [ ] **STRAT-04**: Strategy enters at zone midpoint (limit order), stops out at sweep extreme (fibSweepExtreme ± 2 pts), takes profit at 2R
+- [ ] **STRAT-05**: Strategy flattens all positions at 16:00 ET via strategy.close_all() (end-of-day hard close)
+- [ ] **STRAT-06**: Daily trade count gate: strategy stops entering new trades after 3 entries per trading day
+- [ ] **STRAT-07**: Consecutive loss gate: strategy pauses entries after 2 consecutive losing trades
+
+## v1.0 Requirements (Validated — shipped 2026-03-22)
 
 ### Foundation
 
-- [x] **FNDN-01**: Indicator declares max drawing limits (boxes, lines, labels) in `indicator()` call
-- [x] **FNDN-02**: Drawing objects are managed via array pools with FIFO cleanup to prevent hitting TradingView limits
-- [x] **FNDN-03**: All pattern detection uses `barstate.isconfirmed` gating to prevent repainting
-- [x] **FNDN-04**: User can toggle each major component on/off via input settings
-- [x] **FNDN-05**: Consistent directional color-coding throughout (bullish=green, bearish=red)
+- ✓ **FNDN-01**: Drawing pool infrastructure (FIFO pools for lines, labels, boxes) — v1.0
+- ✓ **FNDN-02**: Session detection booleans (London-NY Overlap, NY Open Drive, Midday Chop, NY Afternoon, Power Hour) — v1.0
+- ✓ **FNDN-03**: Multi-timeframe request.security() scaffold (4H + 1H stubs) — v1.0
+- ✓ **FNDN-04**: Per-component input toggles for all visual elements (8 toggles) — v1.0
+- ✓ **FNDN-05**: Consistent directional color-coding (green=bullish, red=bearish) across all drawing types — v1.0
 
 ### Key Levels
 
-- [x] **LVLS-01**: User can see Previous Day High (PDH) and Previous Day Low (PDL) as labeled horizontal lines
-- [x] **LVLS-02**: User can see Overnight High (ONH) and Overnight Low (ONL) as labeled horizontal lines
-- [x] **LVLS-03**: User can see VWAP as an overlay line
-- [x] **LVLS-04**: Session boundaries computed using explicit ET timezone (`"America/New_York"`) to handle DST correctly
-- [x] **LVLS-05**: Key levels update automatically at session transitions
-
-### Session Management
-
-- [x] **SESS-01**: User can see visual session boundary markers for London-NY Overlap (08:00-10:30 ET)
-- [x] **SESS-02**: User can see visual session boundary markers for NY Open Drive (09:30-11:00 ET)
-- [x] **SESS-03**: User can see Midday Chop zone marked (11:00-13:30 ET) as a no-new-entry period
-- [x] **SESS-04**: User can see NY Afternoon (13:30-15:00 ET) and Power Hour (15:00-16:00 ET) sessions
+- ✓ **LVLS-01**: PDH/PDL lines with prior-day persistence — v1.0
+- ✓ **LVLS-02**: ONH/ONL lines frozen at RTH open — v1.0
+- ✓ **LVLS-03**: RTH-anchored VWAP overlay — v1.0
+- ✓ **LVLS-04**: Session shading via bgcolor() for all 5 windows — v1.0
+- ✓ **LVLS-05**: Session labels (current day only, no pile-up) — v1.0
 
 ### HTF Bias
 
-- [x] **BIAS-01**: Indicator pulls 4H chart data via `request.security()` with `lookahead_off` to determine HTF structure (HH/HL vs LH/LL)
-- [x] **BIAS-02**: Indicator pulls 1H chart data to identify most recent break of structure direction
-- [x] **BIAS-03**: VWAP positioning bias computed (bullish if price > VWAP, bearish if below, neutral within 5 pts)
-- [x] **BIAS-04**: Conflict flag set when HTF bias disagrees with LTF BOS direction
-- [x] **BIAS-05**: On-chart HTF bias dashboard panel displays 4H bias, 1H BOS direction, VWAP bias, and overall daily bias
+- ✓ **BIAS-01**: 4H structural bias (HH/HL = BULLISH, LH/LL = BEARISH, NEUTRAL) — v1.0
+- ✓ **BIAS-02**: 1H BOS direction — v1.0
+- ✓ **BIAS-03**: VWAP positioning bias (bullish/bearish/neutral) — v1.0
+- ✓ **BIAS-04**: Volatility regime (NORMAL/HIGH/LOW via ATR vs 20-day average) — v1.0
+- ✓ **BIAS-05**: On-chart bias dashboard panel with conflict flag — v1.0
 
-### Volatility
+### Sweep & BOS Detection
 
-- [x] **VOLT-01**: Indicator computes 14-period ATR on 1H chart via `request.security()`
-- [x] **VOLT-02**: Indicator computes 20-day moving average of ATR for comparison
-- [x] **VOLT-03**: Volatility regime displayed as label on chart (NORMAL / HIGH / LOW) based on ATR vs average thresholds
-
-### Sweep Detection
-
-- [x] **SWEP-01**: Indicator detects when price wicks through a key level (PDH, PDL, ONH, ONL, session highs/lows, 5M/15M swing points)
-- [x] **SWEP-02**: Sweep confirmation requires price to reverse back through the level within 1-3 candles
-- [x] **SWEP-03**: Sweep direction and extreme price are stored for downstream SSR phases
-- [x] **SWEP-04**: Sweep markers drawn on chart with labels showing which level was swept
-
-### Break of Structure
-
-- [x] **BOS-01**: After a confirmed sweep, indicator scans for price breaking the most recent opposing 5M swing point
-- [x] **BOS-02**: BOS requires candle CLOSE beyond the swing point (not just wick)
-- [x] **BOS-03**: BOS lines drawn on chart with directional arrows (bullish/bearish)
-- [x] **BOS-04**: If 30+ minutes pass after sweep with no BOS, the setup is automatically invalidated
+- ✓ **SWEP-01–04**: Sweep detection at PDH/PDL/ONH/ONL/session highs/swing points with wick-reversal confirmation — v1.0
+- ✓ **BOS-01–04**: 5M close-confirmed BOS with 30-min timeout invalidation — v1.0
 
 ### Zone Detection
 
-- [x] **ZONE-01**: Fair Value Gaps (FVGs) detected between sweep candle and BOS candle — 3-candle pattern where candle 1 and candle 3 wicks don't overlap
-- [x] **ZONE-02**: FVG zones drawn as shaded boxes, color-coded by direction, with midpoint line
-- [x] **ZONE-03**: Order Blocks (OBs) detected — last opposing-color candle before BOS
-- [x] **ZONE-04**: OB zones drawn as highlighted boxes with midpoint entry reference line
-- [x] **ZONE-05**: If no FVG or OB is found, setup is invalidated (breaker blocks deferred to v2)
+- ✓ **ZONE-01–05**: FVG and Order Block identification within sweep-to-BOS range; invalidation when no zone found — v1.0
 
-### Confluence
+### Confluence & Panel
 
-- [x] **CONF-01**: Zone checked for VWAP proximity (within 5 points of zone)
-- [x] **CONF-02**: Zone checked for alignment with 50-79% Fibonacci retracement of the impulse leg (sweep extreme to BOS level)
-- [x] **CONF-03**: Zone checked for overlap with 15M or 1H order block
-- [x] **CONF-04**: Confluence count displayed; setup marked valid only when count >= 1
+- ✓ **CONF-01–04**: VWAP proximity, Fib 50-79%, HTF OB overlap scoring — v1.0
+- ✓ **SSRP-01–04**: Four-phase SSR status panel — v1.0
 
-### SSR Status Panel
+## v2+ Requirements
 
-- [x] **SSRP-01**: On-chart table panel showing current SSR phase status (Sweep / BOS / Zone / Confluence)
-- [x] **SSRP-02**: Each phase shows status: pending, active, confirmed, or invalidated
-- [x] **SSRP-03**: Panel updates in real-time as phases progress or timeout
-- [x] **SSRP-04**: Panel resets when setup completes or is invalidated
+### Signal Enhancements
 
-### Multi-Timeframe
+- **SIGNAL-05**: Signal label includes RR display (entry, stop, target price levels as lines)
+- **SIGNAL-06**: Configurable signal session filter — optionally restrict arrows to primary sessions only
 
-- [x] **MTF-01**: Indicator works on any chart timeframe, not locked to 5M
-- [x] **MTF-02**: All `request.security()` calls use `lookahead=barmerge.lookahead_off` to prevent repainting
-- [x] **MTF-03**: `request.security()` calls consolidated via tuple returns to stay within call budget (~40 calls)
+### Strategy Enhancements
 
-## v2 Requirements
-
-Deferred to future release. Tracked but not in current roadmap.
-
-### Extended Detection
-
-- **BRKR-01**: Breaker Block identification (former S/R flip zones) as tertiary re-entry zone
-- **SWNG-01**: Swing point labeling on chart (H, L, HH, HL, LH, LL markers)
-
-### Alerts
-
-- **ALRT-01**: TradingView alert when valid SSR setup forms
-- **ALRT-02**: TradingView alert when entry conditions are met (price retraces into valid zone)
-
-### News Integration
-
-- **NEWS-01**: Manual input field for high-impact event time
-- **NEWS-02**: No-entry zone shading (event time ±30 min)
-
-### Entry Signals
-
-- **ENTR-01**: Buy/sell arrows when all SSR conditions align plus confirmation candle prints
-- **ENTR-02**: Stop loss and target level lines drawn from entry point
+- **STRAT-08**: Break-even stop move at 1R — defer until base backtest is validated
+- **STRAT-09**: Custom in-chart metrics table (per-session win rate breakdown)
+- **STRAT-10**: Partial exits (50/25/25) — defer until base model is validated
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Automated trade execution | Visual indicator only; trader executes manually |
-| Position sizing calculator | Requires account balance; handle manually per strategy doc |
-| P&L tracking / trade journal | Pine Script can't persist state across sessions; use separate tools |
-| Backtesting / strategy tester mode | Requires rewriting as Pine Script strategy; different execution model |
-| Prop firm pass tracker | Separate concern; use spreadsheet |
-| Full Fibonacci drawing | Adds visual noise; v1 computes Fib range check internally without drawing levels |
-| Multiple simultaneous SSR tracking | Only one setup at a time per the strategy rules |
-| Economic calendar data feed | Pine Script has no native calendar API; manual input deferred to v2 |
-| Wyckoff / Elliott Wave overlays | Different methodology; not part of SSR system |
+| Automated live trade execution | Signal indicator + backtest tool only; trader executes manually |
+| Webhook-to-broker execution | Outside TradingView Pine Script scope |
+| Position sizing calculator | Handled by trader manually |
+| P&L trade journaling | Use separate tools |
+| Prop firm pass tracking | Separate concern |
+| Per-session P&L breakdown in strategy | Post-validation analysis; Strategy Tester covers core metrics |
 
 ## Traceability
 
-Which phases cover which requirements. Updated during roadmap creation.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FNDN-01 | Phase 1 | Complete (01-01) |
-| FNDN-02 | Phase 1 | Complete (01-01) |
-| FNDN-03 | Phase 1 | Complete (01-01) |
-| FNDN-04 | Phase 6 | Complete |
-| FNDN-05 | Phase 6 | Complete |
-| LVLS-01 | Phase 1 | Complete |
-| LVLS-02 | Phase 1 | Complete |
-| LVLS-03 | Phase 1 | Complete |
-| LVLS-04 | Phase 1 | Complete (01-01) |
-| LVLS-05 | Phase 1 | Complete |
-| SESS-01 | Phase 1 | Complete |
-| SESS-02 | Phase 1 | Complete |
-| SESS-03 | Phase 1 | Complete |
-| SESS-04 | Phase 1 | Complete |
-| BIAS-01 | Phase 2 | Complete |
-| BIAS-02 | Phase 2 | Complete |
-| BIAS-03 | Phase 2 | Complete |
-| BIAS-04 | Phase 2 | Complete |
-| BIAS-05 | Phase 2 | Complete |
-| VOLT-01 | Phase 2 | Complete |
-| VOLT-02 | Phase 2 | Complete |
-| VOLT-03 | Phase 2 | Complete |
-| SWEP-01 | Phase 3 | Complete |
-| SWEP-02 | Phase 3 | Complete |
-| SWEP-03 | Phase 3 | Complete |
-| SWEP-04 | Phase 3 | Complete |
-| BOS-01 | Phase 3 | Complete |
-| BOS-02 | Phase 3 | Complete |
-| BOS-03 | Phase 3 | Complete |
-| BOS-04 | Phase 3 | Complete |
-| ZONE-01 | Phase 4 | Complete |
-| ZONE-02 | Phase 4 | Complete |
-| ZONE-03 | Phase 4 | Complete |
-| ZONE-04 | Phase 4 | Complete |
-| ZONE-05 | Phase 4 | Complete |
-| CONF-01 | Phase 5 | Complete |
-| CONF-02 | Phase 5 | Complete |
-| CONF-03 | Phase 5 | Complete |
-| CONF-04 | Phase 5 | Complete |
-| SSRP-01 | Phase 5 | Complete |
-| SSRP-02 | Phase 5 | Complete |
-| SSRP-03 | Phase 5 | Complete |
-| SSRP-04 | Phase 5 | Complete |
-| MTF-01 | Phase 1 | Complete (01-01) |
-| MTF-02 | Phase 1 | Complete (01-01) |
-| MTF-03 | Phase 1 | Complete (01-01) |
+| SIGNAL-01 | — | Pending |
+| SIGNAL-02 | — | Pending |
+| SIGNAL-03 | — | Pending |
+| SIGNAL-04 | — | Pending |
+| ALRT-01 | — | Pending |
+| ALRT-02 | — | Pending |
+| ALRT-03 | — | Pending |
+| STRAT-01 | — | Pending |
+| STRAT-02 | — | Pending |
+| STRAT-03 | — | Pending |
+| STRAT-04 | — | Pending |
+| STRAT-05 | — | Pending |
+| STRAT-06 | — | Pending |
+| STRAT-07 | — | Pending |
 
 **Coverage:**
-- v1 requirements: 46 total
-- Mapped to phases: 46
-- Unmapped: 0 ✓
+- v1.1 requirements: 14 total
+- Mapped to phases: 0
+- Unmapped: 14 ⚠️
 
 ---
 *Requirements defined: 2026-03-15*
-*Last updated: 2026-03-15 after 01-01 completion (FNDN-01/02/03, LVLS-04, MTF-01/02/03 marked complete)*
+*Last updated: 2026-03-22 after v1.1 milestone definition*
