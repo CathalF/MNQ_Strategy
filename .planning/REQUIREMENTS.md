@@ -75,10 +75,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### SSR Status Panel
 
-- [ ] **SSRP-01**: On-chart table panel showing current SSR phase status (Sweep / BOS / Zone / Confluence)
-- [ ] **SSRP-02**: Each phase shows status: pending, active, confirmed, or invalidated
-- [ ] **SSRP-03**: Panel updates in real-time as phases progress or timeout
-- [ ] **SSRP-04**: Panel resets when setup completes or is invalidated
+- [x] **SSRP-01**: On-chart table panel showing current SSR phase status (Sweep / BOS / Zone / Confluence)
+- [x] **SSRP-02**: Each phase shows status: pending, active, confirmed, or invalidated
+- [x] **SSRP-03**: Panel updates in real-time as phases progress or timeout
+- [x] **SSRP-04**: Panel resets when setup completes or is invalidated
 
 ### Multi-Timeframe
 
@@ -169,10 +169,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CONF-02 | Phase 5 | Complete |
 | CONF-03 | Phase 5 | Complete |
 | CONF-04 | Phase 5 | Complete |
-| SSRP-01 | Phase 5 | Pending |
-| SSRP-02 | Phase 5 | Pending |
-| SSRP-03 | Phase 5 | Pending |
-| SSRP-04 | Phase 5 | Pending |
+| SSRP-01 | Phase 5 | Complete |
+| SSRP-02 | Phase 5 | Complete |
+| SSRP-03 | Phase 5 | Complete |
+| SSRP-04 | Phase 5 | Complete |
 | MTF-01 | Phase 1 | Complete (01-01) |
 | MTF-02 | Phase 1 | Complete (01-01) |
 | MTF-03 | Phase 1 | Complete (01-01) |
