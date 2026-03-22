@@ -4,6 +4,8 @@
 
 Build a Pine Script v6 TradingView indicator that visually detects and marks the complete Sweep-Shift-Retest (SSR) setup on NQ/MNQ futures charts. The build follows the SSR pipeline order: foundation infrastructure first (drawing pools, session detection, key levels, MTF scaffolding), then the HTF bias engine, then sequential SSR phase detection (Sweep → BOS → Zone → Confluence), and finally polish and toggles. Each phase delivers a verifiable, runnable piece of the indicator — nothing ships unless it compiles and visually validates on a real NQ chart.
 
+v1.1 adds a signal layer (buy/sell arrows + alertcondition() wiring) directly to the existing indicator file, then a companion strategy() script for Strategy Tester backtesting.
+
 ## Phases
 
 **Phase Numbering:**
@@ -18,6 +20,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: Zone Detection** - FVG and Order Block identification within confirmed sweep-to-BOS range (completed 2026-03-16)
 - [x] **Phase 5: Confluence and SSR Status Panel** - Confluence scoring against VWAP, Fib, and HTF OB, plus four-phase SSR status table (completed 2026-03-22)
 - [x] **Phase 6: Polish and Toggles** - Per-component input toggles, consistent color-coding, multi-timeframe validation, and DST boundary testing (completed 2026-03-22)
+- [ ] **Phase 7: Signal Layer** - Buy/sell arrows on chart at SSR confirmation bars, signal labels with zone midpoint and confluence count, and alertcondition() wiring for push/email notifications
+- [ ] **Phase 8: Strategy Script** - Companion NQ_SSR_Strategy.pine file replicating full SSR detection pipeline in a strategy() context with realistic MNQ commission/slippage parameters, session gates, entry/stop/target logic, and trade count/consecutive loss guards
 
 ## Phase Details
 
@@ -111,10 +115,34 @@ Plans:
 Plans:
 - [ ] 06-01-PLAN.md — Toggle inputs + drawing gates: declare 8 input.bool() toggles in 4 groups, wire all drawing creation sites, color audit + MTF validation checklist
 
+### Phase 7: Signal Layer
+**Goal**: The existing indicator file surfaces confirmed SSR setups as actionable buy/sell signals — a single arrow+label fires exactly once on the confirmation bar, and two separately wirable alertcondition() calls enable TradingView push and email notifications.
+**Depends on**: Phase 6
+**Requirements**: SIGNAL-01, SIGNAL-02, SIGNAL-03, SIGNAL-04, ALRT-01, ALRT-02, ALRT-03
+**Success Criteria** (what must be TRUE):
+  1. A green arrowup label appears exactly once below the bar on which all 4 SSR phases confirm a bullish setup — it does not re-fire on subsequent bars while the confirmed status persists
+  2. A red arrowdown label appears exactly once above the bar on which all 4 SSR phases confirm a bearish setup — it does not re-fire on subsequent bars while the confirmed status persists
+  3. Each signal label displays zone midpoint price and confluence count in the format "SSR BUY | 19875.50 | Conf:2" (or SELL equivalent), readable directly on the chart
+  4. TradingView's alert dialog shows two separately wirable conditions ("SSR Buy Signal" and "SSR Sell Signal"); each alert message contains ticker symbol, bar time, zone midpoint price, and stop reference price
+  5. Toggling showSignals off hides all signal arrows and labels immediately; the two alertcondition() registrations remain active and wirable in the alert dialog regardless of toggle state
+**Plans**: TBD
+
+### Phase 8: Strategy Script
+**Goal**: A companion NQ_SSR_Strategy.pine file replicates the full SSR detection pipeline in a strategy() compilation context, enabling Strategy Tester to report P&L, win rate, profit factor, and max drawdown for the SSR setup over historical NQ/MNQ data with realistic MNQ commission, slippage, and risk rules applied.
+**Depends on**: Phase 7
+**Requirements**: STRAT-01, STRAT-02, STRAT-03, STRAT-04, STRAT-05, STRAT-06, STRAT-07
+**Success Criteria** (what must be TRUE):
+  1. NQ_SSR_Strategy.pine loads in TradingView Strategy Tester on NQ1! or MNQ1! and displays an equity curve, win rate, profit factor, and max drawdown — no runtime errors on any tested bar range
+  2. Entry triangles plotted by the strategy script align bar-for-bar with signal arrows from the indicator when both scripts are applied to the same chart simultaneously — zero divergence
+  3. No trade entries appear during Midday Chop (11:00–13:30 ET) or overnight sessions; all open positions are closed at 16:00 ET regardless of P&L
+  4. Each trade in the Strategy Tester trade list shows entry at zone midpoint, stop at sweep extreme ± 2 pts, and take-profit at 2R (2× entry-to-stop distance)
+  5. The strategy stops entering new trades after 3 entries on a given trading day and pauses entries after 2 consecutive losing trades — both gates visible in the backtest trade list
+**Plans**: TBD
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -124,3 +152,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 4. Zone Detection | 2/2 | Complete   | 2026-03-16 |
 | 5. Confluence and SSR Status Panel | 2/2 | Complete   | 2026-03-22 |
 | 6. Polish and Toggles | 1/1 | Complete   | 2026-03-22 |
+| 7. Signal Layer | 0/TBD | Not started | - |
+| 8. Strategy Script | 0/TBD | Not started | - |

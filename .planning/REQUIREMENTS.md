@@ -1,7 +1,7 @@
 # Requirements: NQ SSR TradingView Indicator
 
 **Defined:** 2026-03-15
-**Updated:** 2026-03-22 (v1.1 requirements added)
+**Updated:** 2026-03-22 (v1.1 requirements added; traceability updated after roadmap creation)
 **Core Value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
 
 ## v1.1 Requirements
@@ -99,26 +99,26 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SIGNAL-01 | — | Pending |
-| SIGNAL-02 | — | Pending |
-| SIGNAL-03 | — | Pending |
-| SIGNAL-04 | — | Pending |
-| ALRT-01 | — | Pending |
-| ALRT-02 | — | Pending |
-| ALRT-03 | — | Pending |
-| STRAT-01 | — | Pending |
-| STRAT-02 | — | Pending |
-| STRAT-03 | — | Pending |
-| STRAT-04 | — | Pending |
-| STRAT-05 | — | Pending |
-| STRAT-06 | — | Pending |
-| STRAT-07 | — | Pending |
+| SIGNAL-01 | Phase 7 | Pending |
+| SIGNAL-02 | Phase 7 | Pending |
+| SIGNAL-03 | Phase 7 | Pending |
+| SIGNAL-04 | Phase 7 | Pending |
+| ALRT-01 | Phase 7 | Pending |
+| ALRT-02 | Phase 7 | Pending |
+| ALRT-03 | Phase 7 | Pending |
+| STRAT-01 | Phase 8 | Pending |
+| STRAT-02 | Phase 8 | Pending |
+| STRAT-03 | Phase 8 | Pending |
+| STRAT-04 | Phase 8 | Pending |
+| STRAT-05 | Phase 8 | Pending |
+| STRAT-06 | Phase 8 | Pending |
+| STRAT-07 | Phase 8 | Pending |
 
 **Coverage:**
 - v1.1 requirements: 14 total
-- Mapped to phases: 0
-- Unmapped: 14 ⚠️
+- Mapped to phases: 14
+- Unmapped: 0 — coverage 100%
 
 ---
 *Requirements defined: 2026-03-15*
-*Last updated: 2026-03-22 after v1.1 milestone definition*
+*Last updated: 2026-03-22 after v1.1 roadmap creation*

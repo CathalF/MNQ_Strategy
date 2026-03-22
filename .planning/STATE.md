@@ -3,11 +3,11 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Signals & Backtest
 status: planning
-stopped_at: Milestone v1.1 started — defining requirements
+stopped_at: Milestone v1.1 roadmap created — Phase 7 and Phase 8 defined, ready to plan Phase 7
 last_updated: "2026-03-22T00:00:00.000Z"
-last_activity: 2026-03-22 — Milestone v1.1 Signals & Backtest started
+last_activity: 2026-03-22 — v1.1 roadmap created (2 phases, 14 requirements mapped)
 progress:
-  total_phases: 0
+  total_phases: 2
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-22)
 
 **Core value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
-**Current focus:** v1.1 Signals & Backtest — defining requirements
+**Current focus:** v1.1 Signals & Backtest — Phase 7: Signal Layer (next step: plan Phase 7)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: Phase 7 — Signal Layer (not started)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-03-22 — Milestone v1.1 Signals & Backtest started
+Status: Roadmap created, ready for plan-phase 7
+Last activity: 2026-03-22 — v1.1 roadmap created, 14/14 requirements mapped
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -115,19 +115,24 @@ Recent decisions affecting current work:
 - [Phase 06-01]: State machine variables (sweepActive, bosConfirmed, etc.) are NOT gated by any toggle bool — only drawing creation is gated
 - [Phase 06-01]: Panel toggle else branch uses table.delete()+table.new() re-create to prevent stale table ID runtime error
 - [Phase 06-01]: FVG/OB accumulator updates (fvgCount, fvgUnionHigh, fvgUnionLow) run unconditionally regardless of showFVG — zone detection state must be correct for Phase 5 confluence scoring
+- [v1.1 Roadmap]: Two phases only: Phase 7 (signal layer, 4 targeted insertions to existing indicator file) must visually validate before Phase 8 begins — signal arrows are the correctness oracle for the strategy
+- [v1.1 Roadmap]: showSignals is the 9th toggle, consistent with existing 8-toggle UX pattern; controls arrow visibility only, alertcondition() registrations are unconditional
+- [v1.1 Roadmap]: Separate signalLabelPool (cap=20) required — adding signal arrows to shared labelPool causes FIFO eviction of sweep/BOS labels
+- [v1.1 Roadmap]: confluenceCount must be promoted to var int ssrConfluenceCount before Phase 7 Step 3 insertion to make it accessible in signal label text
+- [v1.1 Roadmap]: Strategy() uses commission_type=strategy.commission.cash_per_contract, commission_value=4.20 (conservative MNQ round-trip), slippage=2, pyramiding=0 — verify exact parameter names against Pine Script v6 reference before code generation
+- [v1.1 Roadmap]: strategy.entry() placed BEFORE bosConfirmed := false reset — one line of ordering difference produces zero fills in Strategy Tester with no compiler error
 
 ### Pending Todos
 
-- None — Phase 6 visual checkpoint approved (all 8 toggles verified on NQ1! chart); v1.0 complete
+- Verify strategy() parameter names (commission_type, commission_value, calc_on_every_tick) against Pine Script v6 reference before Phase 8 plan generation
+- Verify current CME MNQ commission rates before finalizing commission_value in STRAT-01
 
 ### Blockers/Concerns
 
-- **Phase 2 pre-work:** VWAP anchor decision resolved (RTH 9:30am ET) — no longer a blocker
-- **Phase 5 pre-work:** Fibonacci swing point definition (sweep extreme to BOS candle) needs manual validation against 3+ historical NQ setups before automation
-- **Phase 2 resolved:** All bias signals and dashboard table human-verified on NQ1! 5M chart — compile confirmed zero errors, all 7 visual checks passed
+- None — v1.1 roadmap defined, ready to plan Phase 7
 
 ## Session Continuity
 
-Last session: 2026-03-22T20:49:07.772Z
-Stopped at: Completed 06-01 polish-and-toggles — Phase 6 complete, v1.0 milestone reached
+Last session: 2026-03-22T00:00:00.000Z
+Stopped at: v1.1 roadmap created — Phase 7 (Signal Layer) and Phase 8 (Strategy Script) defined, 14/14 requirements mapped
 Resume file: None
