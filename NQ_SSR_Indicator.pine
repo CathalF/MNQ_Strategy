@@ -598,6 +598,11 @@ if barstate.isconfirmed
             sweepExtremePrice := pendingExtreme
             sweepCandleBar    := bar_index
             sweepTimeMs       := time
+            // Reset SSR panel to fresh pipeline state on new sweep
+            ssrSweepStatus := "ACTIVE"
+            ssrBosStatus   := "PENDING"
+            ssrZoneStatus  := "PENDING"
+            ssrConfStatus  := "PENDING"
             // Draw sweep label at wick extreme (SWEP-04)
             // Bearish sweep = red arrow_down label above bar; bullish = green arrow_up below bar
             sweepLabelId := label.new(
@@ -803,6 +808,10 @@ if sweepActive and barstate.isconfirmed
         sweepExtremePrice := na
         sweepCandleBar    := na
         sweepTimeMs       := na
+        ssrSweepStatus := "PENDING"
+        ssrBosStatus   := "PENDING"
+        ssrZoneStatus  := "PENDING"
+        ssrConfStatus  := "PENDING"
 
     else
         // ── BOS detection (BOS-01, BOS-02) ───────────────────────────────────
@@ -1090,6 +1099,8 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
         zoneMidpoint := na
         fvgActive    := false
         obActive     := false
+        ssrZoneStatus := "INVALID"
+        ssrConfStatus := "INVALID"
         // Reset scan boundaries so next bosConfirmed bar starts clean
         zoneSearchFromBar  := na
         zoneSweepDirection := na
@@ -1127,6 +1138,76 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
 
         zoneActive := true
         // Keep zoneSearchFromBar / zoneSweepDirection set (Phase 5 may need direction context)
+
+    // ── CONFLUENCE SCORING (Phase 5) ─────────────────────────────────────────
+    // Runs inside the same bosConfirmed + barstate.isconfirmed block as Zone Scan.
+    // Placed AFTER zoneActive is set and BEFORE bosConfirmed := false.
+    // CONF-01 through CONF-04 (REQUIREMENTS.md)
+
+    // SSR state updates for sweep + BOS phases (completed by definition on this bar)
+    ssrSweepStatus := "CONFIRMED"
+    ssrBosStatus   := "CONFIRMED"
+    ssrZoneStatus  := zoneActive ? "CONFIRMED" : "INVALID"
+    ssrConfStatus  := "PENDING"   // will be overwritten below if zones found
+
+    if zoneActive
+        int confluenceCount = 0
+
+        // CONF-01: VWAP proximity — zone midpoint within 5 pts of RTH VWAP
+        bool confVwap = math.abs(zoneMidpoint - vwapValue) <= 5.0
+
+        // CONF-02: Fibonacci retracement 50-79% band overlap
+        // fibSweepExtreme preserved from Phase 3 pre-clear block (never na here)
+        // bosPrice persists from Phase 3 BOS detection
+        float fibLeg  = math.abs(fibSweepExtreme - bosPrice)
+        float fibLow  = math.min(fibSweepExtreme, bosPrice)
+        bool  confFib = false
+        if not na(fibSweepExtreme) and not na(bosPrice) and fibLeg > 0.0
+            float fib50 = fibLow + 0.50 * fibLeg
+            float fib79 = fibLow + 0.79 * fibLeg
+            // Overlap: any part of zone intersects 50-79% band
+            confFib := zoneHigh >= fib50 and zoneLow <= fib79
+
+        // CONF-03: 1H order block overlap — last opposing-color 1H candle in 10-bar lookback
+        // Direction: bearish sweep + bullish BOS → look for bearish 1H candle (OB to buy from)
+        //            bullish sweep + bearish BOS → look for bullish 1H candle (OB to sell from)
+        bool conf1hOB = false
+        for i = 1 to 10
+            if not conf1hOB
+                bool is1hBearish     = htf1h_close[i] < htf1h_open[i]
+                bool is1hBullish     = htf1h_close[i] > htf1h_open[i]
+                bool matchingCandle  = (zoneSweepDirection == "BEARISH" and is1hBearish) or
+                                       (zoneSweepDirection == "BULLISH" and is1hBullish)
+                if matchingCandle
+                    // Overlap: OB candle range intersects zone range
+                    bool overlaps = htf1h_high[i] >= zoneLow and htf1h_low[i] <= zoneHigh
+                    if overlaps
+                        conf1hOB := true
+
+        // Tally count
+        if confVwap
+            confluenceCount += 1
+        if confFib
+            confluenceCount += 1
+        if conf1hOB
+            confluenceCount += 1
+
+        // CONF-04: valid when any single check passes (>= 1)
+        bool setupValid = confluenceCount >= 1
+
+        // Update Confluence SSR status
+        ssrConfStatus := setupValid ? "CONFIRMED" : "INVALID"
+
+        // Mutate box borders on valid setups — Option A: stored box references
+        // box.set_border_color() and box.set_border_width() confirmed v6 API
+        if setupValid
+            if not na(lastFvgBox)
+                box.set_border_color(lastFvgBox, color.white)
+                box.set_border_width(lastFvgBox, 2)
+            if not na(lastObBox)
+                box.set_border_color(lastObBox, color.white)
+                box.set_border_width(lastObBox, 2)
+    // ─────────────────────────────────────────────────────────────────────────
 
     // Single-bar pulse: reset so zone scan does not re-run on subsequent bars.
     // Phase 5 reads zoneActive/zoneType/etc. (persistent vars), not bosConfirmed.
