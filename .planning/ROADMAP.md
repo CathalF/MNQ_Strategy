@@ -20,7 +20,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: Zone Detection** - FVG and Order Block identification within confirmed sweep-to-BOS range (completed 2026-03-16)
 - [x] **Phase 5: Confluence and SSR Status Panel** - Confluence scoring against VWAP, Fib, and HTF OB, plus four-phase SSR status table (completed 2026-03-22)
 - [x] **Phase 6: Polish and Toggles** - Per-component input toggles, consistent color-coding, multi-timeframe validation, and DST boundary testing (completed 2026-03-22)
-- [ ] **Phase 7: Signal Layer** - Buy/sell arrows on chart at SSR confirmation bars, signal labels with zone midpoint and confluence count, and alertcondition() wiring for push/email notifications
+- [x] **Phase 7: Signal Layer** - Buy/sell arrows on chart at SSR confirmation bars, signal labels with zone midpoint and confluence count, and alertcondition() wiring for push/email notifications (completed 2026-03-23)
 - [ ] **Phase 8: Strategy Script** - Companion NQ_SSR_Strategy.pine file replicating full SSR detection pipeline in a strategy() context with realistic MNQ commission/slippage parameters, session gates, entry/stop/target logic, and trade count/consecutive loss guards
 
 ## Phase Details
@@ -129,7 +129,7 @@ Plans:
 
 Plans:
 - [x] 07-01-PLAN.md — Signal declarations: showSignals toggle, signalLabelPool, ssrConfluenceCount promotion, signal label creation block (SIGNAL-01, 02, 03, 04)
-- [ ] 07-02-PLAN.md — Alert wiring: hidden plot() exports, alertcondition() calls at script scope, Phase 7 visual checkpoint (ALRT-01, 02, 03)
+- [x] 07-02-PLAN.md — Alert wiring: hidden plot() exports, alertcondition() calls at script scope, Phase 7 visual checkpoint (ALRT-01, 02, 03)
 
 ### Phase 8: Strategy Script
 **Goal**: A companion NQ_SSR_Strategy.pine file replicates the full SSR detection pipeline in a strategy() compilation context, enabling Strategy Tester to report P&L, win rate, profit factor, and max drawdown for the SSR setup over historical NQ/MNQ data with realistic MNQ commission, slippage, and risk rules applied.
@@ -156,5 +156,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 4. Zone Detection | 2/2 | Complete   | 2026-03-16 |
 | 5. Confluence and SSR Status Panel | 2/2 | Complete   | 2026-03-22 |
 | 6. Polish and Toggles | 1/1 | Complete   | 2026-03-22 |
-| 7. Signal Layer | 1/2 | In Progress | - |
+| 7. Signal Layer | 2/2 | Complete   | 2026-03-23 |
 | 8. Strategy Script | 0/TBD | Not started | - |

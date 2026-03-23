@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: milestone
-status: Phase 7 Plan 01 complete — signal arrows added to NQ_SSR_Indicator.pine
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-03-23T00:17:00Z"
-last_activity: 2026-03-23 — Phase 7 Plan 01 executed; showSignals, signalLabelPool, ssrConfluenceCount, signal labels added
+status: Phase 7 complete — signal layer (arrows + alertcondition wiring) human-verified in TradingView
+stopped_at: Completed 07-02-PLAN.md
+last_updated: "2026-03-23T00:19:00Z"
+last_activity: 2026-03-23 — Phase 7 Plan 02 executed; alertcondition() wiring, hidden plot() exports, human-verify checkpoint approved
 progress:
   total_phases: 8
-  completed_phases: 6
-  total_plans: 13
-  completed_plans: 13
-  percent: 10
+  completed_phases: 7
+  total_plans: 14
+  completed_plans: 14
+  percent: 88
 ---
 
 # Project State
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-22)
 
 **Core value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
-**Current focus:** v1.1 Signals & Backtest — Phase 7: Signal Layer (Plan 01 complete; Plan 02 alerts next)
+**Current focus:** v1.1 Signals & Backtest — Phase 8: Strategy Backtest (Phase 7 complete; ready for Phase 8)
 
 ## Current Position
 
-Phase: Phase 7 — Signal Layer
-Plan: 01 complete, 02 next
-Status: Phase 7 Plan 01 complete — signal arrows added to NQ_SSR_Indicator.pine
-Last activity: 2026-03-23 — Plan 07-01 executed; signal label creation block, showSignals toggle, ssrConfluenceCount promotion complete
+Phase: Phase 7 — Signal Layer (COMPLETE)
+Plan: 02 complete — Phase 7 fully done
+Status: Phase 7 complete — signal arrows + alertcondition() wiring human-verified in TradingView
+Last activity: 2026-03-23 — Plan 07-02 executed; alertcondition() buy/sell wiring, hidden plot() exports, all 7 Phase 7 requirements verified
 
-Progress: [█░░░░░░░░░] 10%
+Progress: [████████░░] 88%
 
 ## Performance Metrics
 
@@ -125,6 +125,10 @@ Recent decisions affecting current work:
 - [Phase 07-01]: buySignalBar/sellSignalBar reset unconditionally at script scope every bar — guarantees exactly-once alertcondition() semantics in Plan 02
 - [Phase 07-01]: isBuySignal = zoneSweepDirection == BEARISH (bearish sweep of highs → bullish reversal expected = BUY signal)
 - [Phase 07-01]: Signal block placed after ssrConfStatus assignment, inside if zoneActive, before bosConfirmed := false — single-bar window, no re-fire risk
+- [Phase 07-02]: alertcondition() message is const string — dynamic values exposed via hidden plot(series, "name", display=display.none) and referenced as {{plot("name")}} tokens
+- [Phase 07-02]: {{time}} token outputs UTC ISO-8601 only — ET timezone conversion impossible in alertcondition() const string; documented in code comment
+- [Phase 07-02]: alertcondition() unconditional (not gated by showSignals) — traders can wire alerts regardless of arrow display preference
+- [Phase 07-02]: float(ssrConfluenceCount) cast required — plot() expects float, ssrConfluenceCount is var int
 
 ### Pending Todos
 
@@ -133,10 +137,10 @@ Recent decisions affecting current work:
 
 ### Blockers/Concerns
 
-- None — Plan 07-01 complete; TradingView compile verification by user required before Plan 07-02
+- None — Phase 7 fully complete. Verify strategy() parameter names and MNQ commission rates before Phase 8 plan generation.
 
 ## Session Continuity
 
-Last session: 2026-03-23T00:17:00Z
-Stopped at: Completed 07-01-PLAN.md
-Resume file: .planning/phases/07-signal-layer/07-01-SUMMARY.md
+Last session: 2026-03-23T00:19:00Z
+Stopped at: Completed 07-02-PLAN.md
+Resume file: .planning/phases/07-signal-layer/07-02-SUMMARY.md

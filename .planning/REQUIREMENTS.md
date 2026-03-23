@@ -17,9 +17,9 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 ### Alert Layer
 
-- [ ] **ALRT-01**: alertcondition() fires for buy signals as a separately wirable condition in TradingView's alert dialog
-- [ ] **ALRT-02**: alertcondition() fires for sell signals as a separately wirable condition in TradingView's alert dialog
-- [ ] **ALRT-03**: Alert message includes ticker symbol, bar time, zone midpoint price, and stop reference price
+- [x] **ALRT-01**: alertcondition() fires for buy signals as a separately wirable condition in TradingView's alert dialog — verified 2026-03-23
+- [x] **ALRT-02**: alertcondition() fires for sell signals as a separately wirable condition in TradingView's alert dialog — verified 2026-03-23
+- [x] **ALRT-03**: Alert message includes ticker symbol, bar time, zone midpoint price, and stop reference price — verified 2026-03-23
 
 ### Strategy Script
 
@@ -103,9 +103,9 @@ Requirements for v1.1 milestone: Signals & Backtest.
 | SIGNAL-02 | Phase 7 | Complete (07-01) |
 | SIGNAL-03 | Phase 7 | Complete (07-01) |
 | SIGNAL-04 | Phase 7 | Complete (07-01) |
-| ALRT-01 | Phase 7 | Pending |
-| ALRT-02 | Phase 7 | Pending |
-| ALRT-03 | Phase 7 | Pending |
+| ALRT-01 | Phase 7 | Complete |
+| ALRT-02 | Phase 7 | Complete |
+| ALRT-03 | Phase 7 | Complete |
 | STRAT-01 | Phase 8 | Pending |
 | STRAT-02 | Phase 8 | Pending |
 | STRAT-03 | Phase 8 | Pending |
