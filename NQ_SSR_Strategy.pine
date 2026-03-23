@@ -415,6 +415,28 @@ if isNewTradingDay and barstate.isconfirmed
     bosPrice     := na
     bosBar       := na
 
+// ── STRATEGY GATES ────────────────────────────────────────────────────────────
+// STRAT-06: dailyTradeCount — incremented on each closed trade, reset at RTH open (isRthOpen pulse).
+// STRAT-07: consecLossCount — incremented on losing close, reset to 0 on winning close.
+// Gate behavior: block NEW entries only. Open positions run to their strategy.exit() stop/target uninterrupted.
+// Note: strategy.closedtrades.profit() returns net-of-commission P&L.
+//   A break-even trade may return negative (commission absorbed) — this correctly counts as a loss.
+var int dailyTradeCount = 0
+var int consecLossCount = 0
+
+// Reset daily trade count at RTH open (9:30am ET) — same isRthOpen pulse as VWAP anchor and ONH/ONL freeze.
+// Using dayofmonth would misfire on overnight NQ bars (01-01 decision: use isRthOpen for daily resets).
+if isRthOpen and barstate.isconfirmed
+    dailyTradeCount := 0
+
+// Detect new closed trade and update gate counters.
+// ta.change(strategy.closedtrades) > 0 fires on the bar a trade closes.
+// strategy.closedtrades - 1 indexes the most recently closed trade (0-based).
+if ta.change(strategy.closedtrades) > 0
+    dailyTradeCount += 1
+    float lastProfit = strategy.closedtrades.profit(strategy.closedtrades - 1)
+    consecLossCount  := lastProfit > 0 ? 0 : consecLossCount + 1
+
 // ── BOS DETECTION ──────────────────────────────────────────────────────────────
 // BOS-01: Watch for 5M swing point break after confirmed sweep.
 // BOS-02: BOS triggers ONLY on candle CLOSE beyond swing (not wick).
@@ -697,12 +719,53 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
 
             buySignalBar  := isBuySignal
             sellSignalBar := isSellSignal
+
+        // ── STRATEGY ENTRY/EXIT (STRAT-03, STRAT-04) ─────────────────────────
+        // entryAllowed gates: no midday chop (STRAT-03), under daily trade cap (STRAT-06),
+        //   under consecutive loss cap (STRAT-07).
+        // CRITICAL ORDERING: strategy.entry() MUST fire before bosConfirmed := false.
+        //   Placing it after resets the single-bar pulse and produces zero fills with no error.
+        bool entryAllowed = not inMiddayChop
+                          and dailyTradeCount < maxDailyTrades
+                          and consecLossCount < maxConsecLosses
+
+        if buySignalBar and entryAllowed
+            float buyStop   = fibSweepExtreme - stopBuffer
+            float buyR      = math.abs(zoneMidpoint - buyStop)
+            float buyTarget = zoneMidpoint + 2.0 * buyR
+            strategy.entry("Buy",      strategy.long,  limit = zoneMidpoint)
+            strategy.exit("Buy Exit",  "Buy",           stop  = buyStop, limit = buyTarget)
+
+        if sellSignalBar and entryAllowed
+            float sellStop   = fibSweepExtreme + stopBuffer
+            float sellR      = math.abs(zoneMidpoint - sellStop)
+            float sellTarget = zoneMidpoint - 2.0 * sellR
+            strategy.entry("Sell",     strategy.short, limit = zoneMidpoint)
+            strategy.exit("Sell Exit", "Sell",          stop  = sellStop, limit = sellTarget)
+
     // ─────────────────────────────────────────────────────────────────────────
 
     // Single-bar pulse: reset so zone scan does not re-run on subsequent bars.
     // Phase 5 reads zoneActive/zoneType/etc. (persistent vars), not bosConfirmed.
     bosConfirmed := false
 // ─────────────────────────────────────────────────────────────────────────────
+
+// Cancel unfilled limit orders on bars where no signal fired.
+// strategy.cancel() is a no-op if the order was already filled — safe to call unconditionally.
+// This enforces the single-bar limit validity rule (CONTEXT.md locked decision).
+if barstate.isconfirmed
+    if not buySignalBar
+        strategy.cancel("Buy")
+    if not sellSignalBar
+        strategy.cancel("Sell")
+
+// ── EOD HARD CLOSE (STRAT-05) ─────────────────────────────────────────────────
+// strategy.close_all() fires on the 16:00 ET bar regardless of open P&L.
+// "1600-1601" = 1-minute window starting at 16:00 ET — fires on exactly that bar.
+// IANA timezone "America/New_York" handles DST automatically (01-01 project decision).
+// Covers any position left open by daily-limit or consecutive-loss gates.
+if barstate.isconfirmed and not na(time("", "1600-1601", "America/New_York"))
+    strategy.close_all(comment = "EOD")
 
 // ── HTF BIAS STATE ────────────────────────────────────────────────────────────
 // BIAS-01: 4H structural bias via HH/HL (bullish) vs LH/LL (bearish)
@@ -783,6 +846,9 @@ if barstate.isconfirmed
     overallBias  := (bias4h == "BULLISH" and bos1h == "BULLISH" and vwapBias == "BULLISH") ? "BULLISH" : (bias4h == "BEARISH" and bos1h == "BEARISH" and vwapBias == "BEARISH") ? "BEARISH" : "MIXED"
     conflictFlag := bias4h != "NEUTRAL" and bos1h != "NEUTRAL" and bias4h != bos1h
 // ─────────────────────────────────────────────────────────────────────────────
-// END OF DETECTION PIPELINE
-// Plan 02 appends strategy entry/exit/gate logic below this line.
+// END OF DETECTION PIPELINE + STRATEGY ENTRY/EXIT/GATE LAYER
 // ─────────────────────────────────────────────────────────────────────────────
+
+// Equity curve overlay — aids visual comparison with price action.
+// Single plot() is allowed in strategy context (not a hidden export).
+plot(strategy.equity, "Equity", color = color.new(color.blue, 60), linewidth = 1)
