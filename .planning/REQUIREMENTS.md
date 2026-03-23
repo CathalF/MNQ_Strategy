@@ -10,10 +10,10 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 ### Signal Layer
 
-- [ ] **SIGNAL-01**: Buy signal arrow (green arrowup style) appears below the signal bar when all 4 SSR phases confirm a bullish setup (confluence ≥ 1)
-- [ ] **SIGNAL-02**: Sell signal arrow (red arrowdown style) appears above the signal bar when all 4 SSR phases confirm a bearish setup (confluence ≥ 1)
-- [ ] **SIGNAL-03**: Signal label displays zone midpoint price and confluence count on the chart (e.g. "SSR BUY | 19875.50 | Conf:2")
-- [ ] **SIGNAL-04**: User can show/hide signal arrows and labels via showSignals input toggle (9th toggle, consistent with existing 8-toggle pattern)
+- [x] **SIGNAL-01**: Buy signal arrow (green arrowup style) appears below the signal bar when all 4 SSR phases confirm a bullish setup (confluence ≥ 1)
+- [x] **SIGNAL-02**: Sell signal arrow (red arrowdown style) appears above the signal bar when all 4 SSR phases confirm a bearish setup (confluence ≥ 1)
+- [x] **SIGNAL-03**: Signal label displays zone midpoint price and confluence count on the chart (e.g. "SSR BUY | 19875.50 | Conf:2")
+- [x] **SIGNAL-04**: User can show/hide signal arrows and labels via showSignals input toggle (9th toggle, consistent with existing 8-toggle pattern)
 
 ### Alert Layer
 
@@ -99,10 +99,10 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SIGNAL-01 | Phase 7 | Pending |
-| SIGNAL-02 | Phase 7 | Pending |
-| SIGNAL-03 | Phase 7 | Pending |
-| SIGNAL-04 | Phase 7 | Pending |
+| SIGNAL-01 | Phase 7 | Complete (07-01) |
+| SIGNAL-02 | Phase 7 | Complete (07-01) |
+| SIGNAL-03 | Phase 7 | Complete (07-01) |
+| SIGNAL-04 | Phase 7 | Complete (07-01) |
 | ALRT-01 | Phase 7 | Pending |
 | ALRT-02 | Phase 7 | Pending |
 | ALRT-03 | Phase 7 | Pending |
@@ -121,4 +121,4 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 ---
 *Requirements defined: 2026-03-15*
-*Last updated: 2026-03-22 after v1.1 roadmap creation*
+*Last updated: 2026-03-23 after Phase 7 Plan 01 completion*

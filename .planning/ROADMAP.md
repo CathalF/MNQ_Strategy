@@ -128,7 +128,7 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 07-01-PLAN.md — Signal declarations: showSignals toggle, signalLabelPool, ssrConfluenceCount promotion, signal label creation block (SIGNAL-01, 02, 03, 04)
+- [x] 07-01-PLAN.md — Signal declarations: showSignals toggle, signalLabelPool, ssrConfluenceCount promotion, signal label creation block (SIGNAL-01, 02, 03, 04)
 - [ ] 07-02-PLAN.md — Alert wiring: hidden plot() exports, alertcondition() calls at script scope, Phase 7 visual checkpoint (ALRT-01, 02, 03)
 
 ### Phase 8: Strategy Script
@@ -156,5 +156,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 4. Zone Detection | 2/2 | Complete   | 2026-03-16 |
 | 5. Confluence and SSR Status Panel | 2/2 | Complete   | 2026-03-22 |
 | 6. Polish and Toggles | 1/1 | Complete   | 2026-03-22 |
-| 7. Signal Layer | 0/TBD | Not started | - |
+| 7. Signal Layer | 1/2 | In Progress | - |
 | 8. Strategy Script | 0/TBD | Not started | - |

@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: milestone
-status: Roadmap created, ready for plan-phase 7
-stopped_at: Phase 7 context gathered
-last_updated: "2026-03-22T22:41:46.773Z"
-last_activity: 2026-03-22 — v1.1 roadmap created, 14/14 requirements mapped
+status: Phase 7 Plan 01 complete — signal arrows added to NQ_SSR_Indicator.pine
+stopped_at: Completed 07-01-PLAN.md
+last_updated: "2026-03-23T00:17:00Z"
+last_activity: 2026-03-23 — Phase 7 Plan 01 executed; showSignals, signalLabelPool, ssrConfluenceCount, signal labels added
 progress:
   total_phases: 8
   completed_phases: 6
-  total_plans: 12
-  completed_plans: 12
-  percent: 0
+  total_plans: 13
+  completed_plans: 13
+  percent: 10
 ---
 
 # Project State
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-22)
 
 **Core value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
-**Current focus:** v1.1 Signals & Backtest — Phase 7: Signal Layer (next step: plan Phase 7)
+**Current focus:** v1.1 Signals & Backtest — Phase 7: Signal Layer (Plan 01 complete; Plan 02 alerts next)
 
 ## Current Position
 
-Phase: Phase 7 — Signal Layer (not started)
-Plan: —
-Status: Roadmap created, ready for plan-phase 7
-Last activity: 2026-03-22 — v1.1 roadmap created, 14/14 requirements mapped
+Phase: Phase 7 — Signal Layer
+Plan: 01 complete, 02 next
+Status: Phase 7 Plan 01 complete — signal arrows added to NQ_SSR_Indicator.pine
+Last activity: 2026-03-23 — Plan 07-01 executed; signal label creation block, showSignals toggle, ssrConfluenceCount promotion complete
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [█░░░░░░░░░] 10%
 
 ## Performance Metrics
 
@@ -121,6 +121,10 @@ Recent decisions affecting current work:
 - [v1.1 Roadmap]: confluenceCount must be promoted to var int ssrConfluenceCount before Phase 7 Step 3 insertion to make it accessible in signal label text
 - [v1.1 Roadmap]: Strategy() uses commission_type=strategy.commission.cash_per_contract, commission_value=4.20 (conservative MNQ round-trip), slippage=2, pyramiding=0 — verify exact parameter names against Pine Script v6 reference before code generation
 - [v1.1 Roadmap]: strategy.entry() placed BEFORE bosConfirmed := false reset — one line of ordering difference produces zero fills in Strategy Tester with no compiler error
+- [Phase 07-01]: signalLabelPool declared separate from labelPool (cap=20) — signals in shared pool cause FIFO eviction of sweep/BOS labels
+- [Phase 07-01]: buySignalBar/sellSignalBar reset unconditionally at script scope every bar — guarantees exactly-once alertcondition() semantics in Plan 02
+- [Phase 07-01]: isBuySignal = zoneSweepDirection == BEARISH (bearish sweep of highs → bullish reversal expected = BUY signal)
+- [Phase 07-01]: Signal block placed after ssrConfStatus assignment, inside if zoneActive, before bosConfirmed := false — single-bar window, no re-fire risk
 
 ### Pending Todos
 
@@ -129,10 +133,10 @@ Recent decisions affecting current work:
 
 ### Blockers/Concerns
 
-- None — v1.1 roadmap defined, ready to plan Phase 7
+- None — Plan 07-01 complete; TradingView compile verification by user required before Plan 07-02
 
 ## Session Continuity
 
-Last session: 2026-03-22T22:41:46.770Z
-Stopped at: Phase 7 context gathered
-Resume file: .planning/phases/07-signal-layer/07-CONTEXT.md
+Last session: 2026-03-23T00:17:00Z
+Stopped at: Completed 07-01-PLAN.md
+Resume file: .planning/phases/07-signal-layer/07-01-SUMMARY.md
