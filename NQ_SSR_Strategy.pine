@@ -1,0 +1,788 @@
+//@version=6
+strategy(
+    title                   = "NQ SSR Strategy",
+    shorttitle              = "SSR-S",
+    overlay                 = true,
+    initial_capital         = 50000,
+    default_qty_type        = strategy.fixed,
+    default_qty_value       = 1,
+    commission_type         = strategy.commission.cash_per_contract,
+    // cash_per_contract charges $4.20 per fill event (entry fill + exit fill = $8.40 round-trip).
+    // Real MNQ all-in rates run $0.74–$2.00 round-trip (Topstep/Tradovate/Rithmic data).
+    // The $8.40 default is intentionally 4–11x more conservative than reality — any strategy
+    // that survives this friction will certainly survive real broker costs.
+    // Lower commission_value after initial validation is confirmed.
+    commission_value        = 4.20,
+    slippage                = 2,
+    pyramiding              = 0,
+    calc_on_every_tick      = false,
+    process_orders_on_close = true
+)
+
+// ── RISK PARAMETERS ───────────────────────────────────────────────────────────
+string GRP_RISK       = "● Risk Parameters"
+float stopBuffer      = input.float(2.0, "Stop Buffer (pts)",     group = GRP_RISK, minval = 0.25, step = 0.25)
+int   maxDailyTrades  = input.int(3,    "Max Daily Trades",       group = GRP_RISK, minval = 1)
+int   maxConsecLosses = input.int(2,    "Max Consecutive Losses", group = GRP_RISK, minval = 1)
+
+// ── MTF PLUMBING ──────────────────────────────────────────────────────────────
+// Consolidated request.security() calls via tuple returns — one call per timeframe.
+// Phase 2 bias engine and Phase 5 confluence expand these tuples; do NOT add new calls.
+// MTF-02: explicit lookahead=barmerge.lookahead_off on every call (no future-bar leakage).
+// MTF-03: 2 unique calls total — well under the 40-call budget.
+// Phase 2 expansion: 4H tuple adds htf4h_ph (pivot high) and htf4h_pl (pivot low) for BIAS-01.
+[htf4h_high, htf4h_low, htf4h_close, htf4h_ph, htf4h_pl] = request.security(
+    syminfo.tickerid, "240",
+    [high, low, close,
+    ta.pivothigh(high, 2, 2),
+    ta.pivotlow(low, 2, 2)],
+    lookahead = barmerge.lookahead_off
+)
+
+// Phase 2 expansion: 1H tuple adds htf1h_atr, htf1h_atrAvg (volatility regime), htf1h_ph, htf1h_pl.
+// ta.sma(ta.atr(14), 480) = 20-day ATR average in 1H context (24 bars/day × 20 days = 480 bars).
+// Computed inside security() so it counts 20 1H days, not 20 chart-TF bars.
+[htf1h_high, htf1h_low, htf1h_close, htf1h_open, htf1h_atr, htf1h_atrAvg, htf1h_ph, htf1h_pl] = request.security(
+    syminfo.tickerid, "60",
+    [high, low, close, open,
+    ta.atr(14),
+    ta.sma(ta.atr(14), 480),
+    ta.pivothigh(high, 2, 2),
+    ta.pivotlow(low, 2, 2)],
+    lookahead = barmerge.lookahead_off
+)
+
+// Phase 3: 5M pivot data for BOS swing point targets (BOS-01, SWEP-01)
+// ta.pivothigh(high, 3, 3) fires 3 bars after the actual swing — 15-min lag on 5M; acceptable for structural BOS targets.
+// PIVOT_BARS = 3 is a named constant; tune after visual validation if swings are too frequent/infrequent.
+// DO NOT gate with barstate.isconfirmed inside security() — handle gating in main script body.
+var int PIVOT_BARS = 3   // tunable pivot sensitivity (leftbars = rightbars)
+
+[p5m_ph, p5m_pl] = request.security(
+    syminfo.tickerid, "5",
+    [ta.pivothigh(high, PIVOT_BARS, PIVOT_BARS), ta.pivotlow(low, PIVOT_BARS, PIVOT_BARS)],
+    lookahead = barmerge.lookahead_off
+)
+
+// Phase 3: 15M pivot data for 15M swing point sweep targets (SWEP-01)
+// Same PIVOT_BARS constant — consistent sensitivity across timeframes.
+[p15m_ph, p15m_pl] = request.security(
+    syminfo.tickerid, "15",
+    [ta.pivothigh(high, PIVOT_BARS, PIVOT_BARS), ta.pivotlow(low, PIVOT_BARS, PIVOT_BARS)],
+    lookahead = barmerge.lookahead_off
+)
+
+// ── DAY TRACKING ──────────────────────────────────────────────────────────────
+// Use time_tradingday (not dayofmonth) — dayofmonth misfires on overnight NQ bars.
+// A Sunday 6pm bar has dayofmonth=Sunday but belongs to Monday's trading session.
+bool isNewTradingDay = time_tradingday != time_tradingday[1]
+
+// RTH open (9:30am ET) — VWAP anchor point; ONH/ONL freeze trigger; session boundary.
+// time("1", ...) uses 1-minute resolution string for a narrow 1-bar window.
+// On coarser timeframes this fires on the bar that CONTAINS 9:30 ET.
+bool isRthOpen = not na(time("1", "0930-0931", "America/New_York"))
+
+// ── SESSION DETECTION ─────────────────────────────────────────────────────────
+// All time() calls use "America/New_York" IANA timezone (LVLS-04).
+// IANA identifiers handle DST automatically — never use bare UTC offsets (e.g., "UTC-5").
+bool inAsia        = not na(time("", "1900-0300", "America/New_York"))  // 7pm–3am ET (Tokyo prime)
+bool inLondon      = not na(time("", "0300-0800", "America/New_York"))  // 3am–8am ET (pure London)
+bool inLondonNY    = not na(time("", "0800-1030", "America/New_York"))
+bool inNYOpen      = not na(time("", "0930-1100", "America/New_York"))
+bool inMiddayChop  = not na(time("", "1100-1330", "America/New_York"))
+bool inNYAfternoon = not na(time("", "1330-1500", "America/New_York"))
+bool inPowerHour   = not na(time("", "1500-1600", "America/New_York"))
+
+// First-bar-of-session helpers — gate session labels on these to prevent label pile-up.
+bool isAsiaStart        = inAsia        and not inAsia[1]
+bool isLondonStart      = inLondon      and not inLondon[1]
+bool isLondonNYStart    = inLondonNY    and not inLondonNY[1]
+bool isNYOpenStart      = inNYOpen      and not inNYOpen[1]
+bool isMiddayChopStart  = inMiddayChop  and not inMiddayChop[1]
+bool isNYAfternoonStart = inNYAfternoon and not inNYAfternoon[1]
+bool isPowerHourStart   = inPowerHour   and not inPowerHour[1]
+
+// FNDN-03: All detection logic gates on barstate.isconfirmed
+// DO NOT update var state on partially-formed live bars
+
+// ── SESSION HIGH/LOW TRACKING ──────────────────────────────────────────────────
+// Running max/min of the current active session — same CDH/CDL pattern as prevDayHigh/Low.
+// CRITICAL: use sessionHigh[1] / sessionLow[1] as sweep targets (prior bar's committed value).
+//   Checking against sessionHigh[0] on the same bar the new high forms = false sweep read.
+// Reset at every session boundary start so levels reflect the developing session, not carry-over.
+var float sessionHigh = na
+var float sessionLow  = na
+
+if barstate.isconfirmed
+    if isAsiaStart or isLondonStart or isLondonNYStart or isNYOpenStart or isNYAfternoonStart or isPowerHourStart
+        sessionHigh := high
+        sessionLow  := low
+    else
+        sessionHigh := na(sessionHigh) ? high : math.max(sessionHigh, high)
+        sessionLow  := na(sessionLow)  ? low  : math.min(sessionLow, low)
+
+// ── 5M / 15M SWING POINT STATE ────────────────────────────────────────────────
+// Updated on each confirmed bar when security returns a non-na pivot value.
+// These hold the MOST RECENTLY CONFIRMED swing point — used as BOS targets.
+var float bos5mSwingHigh  = na
+var float bos5mSwingLow   = na
+var float bos15mSwingHigh = na
+var float bos15mSwingLow  = na
+
+if barstate.isconfirmed
+    if not na(p5m_ph)
+        bos5mSwingHigh := p5m_ph
+    if not na(p5m_pl)
+        bos5mSwingLow  := p5m_pl
+    if not na(p15m_ph)
+        bos15mSwingHigh := p15m_ph
+    if not na(p15m_pl)
+        bos15mSwingLow  := p15m_pl
+
+// ── REFERENCE LEVELS ──────────────────────────────────────────────────────────
+// PDH/PDL — Previous Day High/Low (LVLS-01, LVLS-05)
+// Incremental var tracking — DO NOT use ta.highest(high, 390) (timeout risk on 1M).
+// Two days on-chart simultaneously: prevDay* = yesterday's locked levels (the "PDH/PDL"
+// reference lines), currDay* = today's developing high/low (becomes tomorrow's PDH/PDL).
+
+var float prevDayHigh = na   // yesterday's locked high — the PDH reference line
+var float prevDayLow  = na   // yesterday's locked low  — the PDL reference line
+var float currDayHigh = na   // today's developing high (will become tomorrow's PDH)
+var float currDayLow  = na   // today's developing low
+
+if isNewTradingDay and barstate.isconfirmed
+    prevDayHigh := currDayHigh
+    prevDayLow  := currDayLow
+    currDayHigh := high
+    currDayLow  := low
+else if barstate.isconfirmed
+    currDayHigh := na(currDayHigh) ? high : math.max(currDayHigh, high)
+    currDayLow  := na(currDayLow)  ? low  : math.min(currDayLow, low)
+
+// ONH/ONL — Overnight High/Low (LVLS-02)
+// Overnight session: 6pm–9:30am ET (time() handles the midnight cross automatically).
+// onLocked freezes values at RTH open — they persist all day but stop updating.
+// isNewTradingDay resets the lock so the new overnight session can begin accumulating.
+bool inOvernightSession = not na(time("", "1800-0930", "America/New_York"))
+
+var float onHigh   = na
+var float onLow    = na
+var bool  onLocked = false
+
+if isNewTradingDay and barstate.isconfirmed
+    onHigh   := na
+    onLow    := na
+    onLocked := false
+
+if inOvernightSession and not onLocked and barstate.isconfirmed
+    onHigh := na(onHigh) ? high : math.max(onHigh, high)
+    onLow  := na(onLow)  ? low  : math.min(onLow, low)
+
+if isRthOpen and barstate.isconfirmed
+    onLocked := true
+
+// ── VWAP ──────────────────────────────────────────────────────────────────────
+// RTH-anchored VWAP (LVLS-03): reset accumulation at 9:30am ET, not at Globex 6pm open.
+// ta.vwap(source, anchor) resets whenever anchor fires true — isRthOpen provides that.
+// DO NOT use ta.vwap(hlc3) without anchor: on NQ1! it anchors to Globex 6pm (Pitfall 1).
+float vwapValue = ta.vwap(hlc3, isRthOpen)
+
+// ── CONFLUENCE STATE ─────────────────────────────────────────────────────────
+// Phase 5: SSR panel state strings — four-phase pipeline tracker.
+// Declared here (before sweep detection) because sweep sets ssrSweepStatus := "ACTIVE".
+var string ssrSweepStatus = "PENDING"
+var string ssrBosStatus   = "PENDING"
+var string ssrZoneStatus  = "PENDING"
+var string ssrConfStatus  = "PENDING"
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── SWEEP DETECTION ────────────────────────────────────────────────────────────
+// SWEP-01/02/03/04: Detect wick-through-level with 1-3 candle close-back-through reversal.
+// State machine: IDLE → PENDING (wick crossed, no reversal yet) → ACTIVE (confirmed sweep)
+// One active sweep at a time. New sweep while pending/active → start fresh.
+// NO sweeps during Midday Chop (inMiddayChop gate).
+// Key-level priority: key level swept → suppress swing-point sweep check on same bar.
+
+// Downstream vars for Phase 4 consumption (SWEP-03)
+var bool   sweepActive       = false   // true while sweep confirmed and BOS pending
+var string sweepDirection    = na      // "BULLISH" (swept lows) or "BEARISH" (swept highs)
+var float  sweepExtremePrice = na      // wick extreme (high or low) of the sweep candle
+var int    sweepCandleBar    = na      // bar_index of sweep confirmation candle
+var int    sweepTimeMs       = na      // UNIX ms when sweep confirmed (for 30-min timeout)
+
+// ── BOS STATE ──────────────────────────────────────────────────────────────────
+// Phase 4 reads these vars on the bar they fire (single-bar pulse for bosConfirmed).
+// bosConfirmed resets to false at the start of each new sweep cycle (not immediately after BOS).
+// bosPrice and bosBar persist after BOS fires so Phase 4 can use them for zone detection range.
+
+var bool   bosConfirmed = false   // single-bar pulse — true only on the bar BOS fires
+var float  bosPrice     = na      // swing point price that was broken (Phase 4/5 use for Fib)
+var int    bosBar       = na      // bar_index of BOS confirmation candle
+
+// Phase 7: script-scope confluence count (promoted from local — see Task 2)
+var int ssrConfluenceCount = 0
+
+// Phase 7: signal fire booleans — reset each bar, set true only on confirmation bar
+var bool buySignalBar  = false
+var bool sellSignalBar = false
+
+// Zone scan boundary preservation (Phase 4 left-edge context — Research.md Pattern 1)
+// Must be declared here; assigned in the bosFired block BEFORE sweep vars are cleared.
+var int    zoneSearchFromBar  = na   // preserved sweep bar for Phase 4 left-edge scan boundary
+var string zoneSweepDirection = na   // preserved sweep direction for Phase 4 zone type selection
+var float  fibSweepExtreme    = na   // Phase 5: sweep wick preserved before sweepExtremePrice := na
+
+// Pending-reversal window state (SWEP-02: 1-3 candle reversal window)
+var bool   pendingSweep      = false
+var int    pendingBars       = 0
+var float  pendingLevel      = na
+var string pendingDirection  = na      // "BULLISH" or "BEARISH"
+var string pendingLevelName  = na      // e.g. "PDH", "ONL", "5M SW"
+var float  pendingExtreme    = na      // wick extreme captured at pending-start
+
+// Phase 7: reset signal booleans each bar (alertcondition must fire exactly once)
+buySignalBar  := false
+sellSignalBar := false
+
+if barstate.isconfirmed
+    // ── 1. PENDING WINDOW ADVANCEMENT ─────────────────────────────────────────
+    // Advance pending counter and check for reversal confirmation (SWEP-02).
+    if pendingSweep
+        pendingBars += 1
+        reversed = (pendingDirection == "BEARISH" and close < pendingLevel) or (pendingDirection == "BULLISH" and close > pendingLevel)
+        if reversed
+            // Confirmed sweep — start fresh if an active sweep exists
+            // Promote pending to active
+            pendingSweep      := false
+            sweepActive       := true
+            sweepDirection    := pendingDirection
+            sweepExtremePrice := pendingExtreme
+            sweepCandleBar    := bar_index
+            sweepTimeMs       := time
+            // Reset SSR panel to fresh pipeline state on new sweep
+            ssrSweepStatus := "ACTIVE"
+            ssrBosStatus   := "PENDING"
+            ssrZoneStatus  := "PENDING"
+            ssrConfStatus  := "PENDING"
+        else if pendingBars >= 3
+            // No reversal within 3 bars — cancel pending, not a sweep
+            pendingSweep := false
+
+    // ── 2. NEW SWEEP CANDIDATE DETECTION ──────────────────────────────────────
+    // Only run when: not in Midday Chop, no pending reversal window open.
+    // Priority: key levels first; swing-point only if no key level triggered.
+    else if not inMiddayChop and not pendingSweep
+
+        // --- Key level detection (SWEP-01, priority tier) ---
+        keyLevelTriggered = false
+
+        // PDH bearish sweep: wick above, close still at or above (pending reversal) OR close back below (immediate)
+        if not na(prevDayHigh) and high > prevDayHigh and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := prevDayHigh
+            pendingDirection := "BEARISH"
+            pendingLevelName := "PDH"
+            pendingExtreme   := high
+            keyLevelTriggered := true
+
+        // PDL bullish sweep: wick below
+        if not na(prevDayLow) and low < prevDayLow and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := prevDayLow
+            pendingDirection := "BULLISH"
+            pendingLevelName := "PDL"
+            pendingExtreme   := low
+            keyLevelTriggered := true
+
+        // ONH bearish sweep: wick above
+        if not na(onHigh) and high > onHigh and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := onHigh
+            pendingDirection := "BEARISH"
+            pendingLevelName := "ONH"
+            pendingExtreme   := high
+            keyLevelTriggered := true
+
+        // ONL bullish sweep: wick below
+        if not na(onLow) and low < onLow and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := onLow
+            pendingDirection := "BULLISH"
+            pendingLevelName := "ONL"
+            pendingExtreme   := low
+            keyLevelTriggered := true
+
+        // Session high bearish sweep: use sessionHigh[1] (prior bar committed value)
+        if not na(sessionHigh[1]) and high > sessionHigh[1] and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := sessionHigh[1]
+            pendingDirection := "BEARISH"
+            pendingLevelName := "Sess Hi"
+            pendingExtreme   := high
+            keyLevelTriggered := true
+
+        // Session low bullish sweep: use sessionLow[1]
+        if not na(sessionLow[1]) and low < sessionLow[1] and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := sessionLow[1]
+            pendingDirection := "BULLISH"
+            pendingLevelName := "Sess Lo"
+            pendingExtreme   := low
+            keyLevelTriggered := true
+
+        // --- Swing point detection (SWEP-01, lower priority) ---
+        // Only runs if NO key level triggered on this bar.
+
+        // 5M swing high sweep (bearish)
+        if not na(bos5mSwingHigh) and high > bos5mSwingHigh and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := bos5mSwingHigh
+            pendingDirection := "BEARISH"
+            pendingLevelName := "5M SW"
+            pendingExtreme   := high
+            keyLevelTriggered := true
+
+        // 5M swing low sweep (bullish)
+        if not na(bos5mSwingLow) and low < bos5mSwingLow and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := bos5mSwingLow
+            pendingDirection := "BULLISH"
+            pendingLevelName := "5M SW"
+            pendingExtreme   := low
+            keyLevelTriggered := true
+
+        // 15M swing high sweep (bearish)
+        if not na(bos15mSwingHigh) and high > bos15mSwingHigh and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := bos15mSwingHigh
+            pendingDirection := "BEARISH"
+            pendingLevelName := "15M SW"
+            pendingExtreme   := high
+            keyLevelTriggered := true
+
+        // 15M swing low sweep (bullish)
+        if not na(bos15mSwingLow) and low < bos15mSwingLow and not keyLevelTriggered
+            if sweepActive
+                sweepActive := false
+            pendingSweep     := true
+            pendingBars      := 0
+            pendingLevel     := bos15mSwingLow
+            pendingDirection := "BULLISH"
+            pendingLevelName := "15M SW"
+            pendingExtreme   := low
+
+// Day rollover: reset sweep state and pending window so stale setups don't carry over.
+if isNewTradingDay and barstate.isconfirmed
+    sweepActive       := false
+    pendingSweep      := false
+    pendingBars       := 0
+    pendingLevel      := na
+    pendingDirection  := na
+    pendingLevelName  := na
+    pendingExtreme    := na
+    sweepDirection    := na
+    sweepExtremePrice := na
+    sweepCandleBar    := na
+    sweepTimeMs       := na
+    bosConfirmed := false
+    bosPrice     := na
+    bosBar       := na
+
+// ── BOS DETECTION ──────────────────────────────────────────────────────────────
+// BOS-01: Watch for 5M swing point break after confirmed sweep.
+// BOS-02: BOS triggers ONLY on candle CLOSE beyond swing (not wick).
+// BOS-04: 30-min wall-clock timeout via UNIX ms comparison — timeframe-agnostic.
+// Direction mapping (CRITICAL — do not invert):
+//   sweepDirection = "BEARISH" (swept highs) → bullish BOS = close ABOVE bos5mSwingHigh
+//   sweepDirection = "BULLISH" (swept lows)  → bearish BOS = close BELOW bos5mSwingLow
+
+// Reset bosConfirmed pulse at the top of each new sweep cycle
+// (so Phase 4 doesn't read a stale true from the prior setup)
+if barstate.isconfirmed and sweepActive and bosConfirmed
+    bosConfirmed := false
+
+if sweepActive and barstate.isconfirmed
+    // ── Timeout check (BOS-04) ────────────────────────────────────────────────
+    // 30 minutes = 1,800,000 ms. Wall-clock comparison: same 30 real minutes on any chart TF.
+    // Check timeout BEFORE BOS detection so a simultaneous BOS + timeout resolves as BOS.
+    timedOut = not na(sweepTimeMs) and (time - sweepTimeMs) >= 1800000
+
+    if timedOut
+        // Invalidate: reset state to idle
+        sweepActive       := false
+        sweepDirection    := na
+        sweepExtremePrice := na
+        sweepCandleBar    := na
+        sweepTimeMs       := na
+        ssrSweepStatus := "PENDING"
+        ssrBosStatus   := "PENDING"
+        ssrZoneStatus  := "PENDING"
+        ssrConfStatus  := "PENDING"
+
+    else
+        // ── BOS detection (BOS-01, BOS-02) ───────────────────────────────────
+        bosFired = false
+
+        // Bearish sweep → expect bullish BOS (close above the most recent 5M swing high)
+        if sweepDirection == "BEARISH" and not na(bos5mSwingHigh)
+            if close > bos5mSwingHigh
+                bosConfirmed := true
+                bosPrice     := bos5mSwingHigh
+                bosBar       := bar_index
+                bosFired     := true
+
+        // Bullish sweep → expect bearish BOS (close below the most recent 5M swing low)
+        if sweepDirection == "BULLISH" and not na(bos5mSwingLow) and not bosFired
+            if close < bos5mSwingLow
+                bosConfirmed := true
+                bosPrice     := bos5mSwingLow
+                bosBar       := bar_index
+                bosFired     := true
+
+        if bosFired
+            // Advance state machine: sweep resolved, reset sweep vars
+            // Preserve for Phase 4 (must be before := na below — Research.md Pattern 1)
+            zoneSearchFromBar  := sweepCandleBar
+            zoneSweepDirection := sweepDirection
+            fibSweepExtreme    := sweepExtremePrice   // Phase 5: preserve before sweepExtremePrice := na
+            // sweepActive → false; bosConfirmed stays true for Phase 4 to read THIS bar
+            sweepActive       := false
+            sweepDirection    := na
+            sweepExtremePrice := na
+            sweepCandleBar    := na
+            sweepTimeMs       := na
+
+// ── ZONE DETECTION STATE ─────────────────────────────────────────────────────
+// Phase 4: FVG and Order Block detection vars.
+// zoneSearchFromBar / zoneSweepDirection set by Phase 3 BOS block above.
+
+// Zone drawing pool cap (used only to bound zone scan — no drawing in strategy)
+var int MAX_ZONE_LINES = 20
+
+// OB detection state
+var float  obTop    = na
+var float  obBottom = na
+var bool   obFound  = false
+
+// Phase 5 exposure variables
+var bool   zoneActive   = false   // true when >= 1 zone found for current setup
+var string zoneType     = "NONE"  // "FVG", "OB", "FVG+OB", or "NONE"
+var float  zoneHigh     = na      // union max top across all found zones
+var float  zoneLow      = na      // union min bottom across all found zones
+var float  zoneMidpoint = na      // midpoint of primary zone (first FVG, or OB if no FVG)
+var bool   fvgActive    = false   // true if at least one FVG was found
+var bool   obActive     = false   // true if OB was found
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── ZONE SCAN ────────────────────────────────────────────────────────────────
+// Phase 4: Triggered once per setup on the bosConfirmed bar.
+// Scans sweep-to-BOS candle range for FVGs and Order Block.
+// ZONE-01 through ZONE-05 (REQUIREMENTS.md)
+
+if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
+    // Reset per-scan accumulators
+    int   fvgCount      = 0
+    float fvgUnionHigh  = na
+    float fvgUnionLow   = na
+    float fvgPrimaryMid = na   // midpoint of first FVG found (for zoneMidpoint)
+
+    int rangeLen = bosBar - zoneSearchFromBar   // number of bars in sweep-to-BOS span
+    // Extend lookback to 10 bars minimum so short/same-bar sweep+BOS setups still
+    // produce zones. FVG and OB box left edges use the actual candle bar position
+    // (not zoneSearchFromBar) so boxes render correctly when i > rangeLen.
+    int effectiveLookback = math.max(rangeLen, 10)
+
+    // ── FVG SCAN ─────────────────────────────────────────────────────────────
+    // Bullish FVG: bearish sweep direction → bullish BOS
+    // Bearish FVG: bullish sweep direction → bearish BOS
+    // Candle indexing: i=0 → bosBar; i+2 → oldest of 3-candle group
+
+    for i = 0 to effectiveLookback - 2
+        float fvgTop    = na
+        float fvgBottom = na
+        bool  fvgFound  = false
+
+        if zoneSweepDirection == "BEARISH"   // bullish BOS → look for bullish FVG
+            if low[i] > high[i + 2]
+                fvgTop    := low[i]
+                fvgBottom := high[i + 2]
+                fvgFound  := true
+
+        if zoneSweepDirection == "BULLISH"   // bearish BOS → look for bearish FVG
+            if high[i] < low[i + 2]
+                fvgTop    := low[i + 2]
+                fvgBottom := high[i]
+                fvgFound  := true
+
+        if fvgFound
+            float fvgMid = math.avg(fvgTop, fvgBottom)
+
+            // Update accumulators (run unconditionally — no showFVG gate in strategy)
+            fvgCount     += 1
+            fvgUnionHigh := na(fvgUnionHigh) ? fvgTop    : math.max(fvgUnionHigh, fvgTop)
+            fvgUnionLow  := na(fvgUnionLow)  ? fvgBottom : math.min(fvgUnionLow, fvgBottom)
+            if fvgCount == 1
+                fvgPrimaryMid := fvgMid   // first FVG is primary for zoneMidpoint
+
+    // ── ORDER BLOCK SCAN ─────────────────────────────────────────────────────
+    // Last opposing-color candle before BOS (ZONE-03, RESEARCH.md Pattern 3)
+    obFound   := false
+    obTop     := na
+    obBottom  := na
+
+    int obCandleBar = na   // bar_index of the candle chosen as OB (set inside loop)
+
+    for i = 1 to effectiveLookback   // start 1 bar before BOS, walk back up to effectiveLookback
+        if not obFound
+            bool isBullishCandle = close[i] > open[i]
+            bool isBearishCandle = close[i] < open[i]
+
+            // Bullish BOS (bearish sweep) → last bearish candle is the OB
+            if zoneSweepDirection == "BEARISH" and isBearishCandle
+                obTop       := high[i]
+                obBottom    := low[i]
+                obCandleBar := bar_index - i
+                obFound     := true
+
+            // Bearish BOS (bullish sweep) → last bullish candle is the OB
+            if zoneSweepDirection == "BULLISH" and isBullishCandle
+                obTop       := high[i]
+                obBottom    := low[i]
+                obCandleBar := bar_index - i
+                obFound     := true
+
+    // ── ZONE RESULT + PHASE 5 STATE ──────────────────────────────────────────
+    bool anyZoneFound = (fvgCount > 0) or obFound
+
+    if not anyZoneFound
+        // ZONE-05: no zone found → invalidate setup
+        zoneActive   := false
+        zoneType     := "NONE"
+        zoneHigh     := na
+        zoneLow      := na
+        zoneMidpoint := na
+        fvgActive    := false
+        obActive     := false
+        ssrZoneStatus := "INVALID"
+        ssrConfStatus := "INVALID"
+        // Reset scan boundaries so next bosConfirmed bar starts clean
+        zoneSearchFromBar  := na
+        zoneSweepDirection := na
+    else
+        // Zones found — arm Phase 5 state
+        fvgActive := fvgCount > 0
+        obActive  := obFound
+
+        // zoneType
+        if fvgActive and obActive
+            zoneType := "FVG+OB"
+        else if fvgActive
+            zoneType := "FVG"
+        else
+            zoneType := "OB"
+
+        // Union bounds across all found zones (RESEARCH.md open question #3 resolution)
+        float unionHigh = na
+        float unionLow  = na
+        if fvgActive
+            unionHigh := na(unionHigh) ? fvgUnionHigh : math.max(unionHigh, fvgUnionHigh)
+            unionLow  := na(unionLow)  ? fvgUnionLow  : math.min(unionLow,  fvgUnionLow)
+        if obActive
+            unionHigh := na(unionHigh) ? obTop    : math.max(unionHigh, obTop)
+            unionLow  := na(unionLow)  ? obBottom : math.min(unionLow,  obBottom)
+
+        zoneHigh := unionHigh
+        zoneLow  := unionLow
+
+        // Primary zone midpoint: first FVG if both found, else OB
+        if fvgActive
+            zoneMidpoint := fvgPrimaryMid
+        else
+            zoneMidpoint := math.avg(obTop, obBottom)
+
+        zoneActive := true
+        // Keep zoneSearchFromBar / zoneSweepDirection set (Phase 5 may need direction context)
+
+    // ── CONFLUENCE SCORING (Phase 5) ─────────────────────────────────────────
+    // Runs inside the same bosConfirmed + barstate.isconfirmed block as Zone Scan.
+    // Placed AFTER zoneActive is set and BEFORE bosConfirmed := false.
+    // CONF-01 through CONF-04 (REQUIREMENTS.md)
+
+    // SSR state updates for sweep + BOS phases (completed by definition on this bar)
+    ssrSweepStatus := "CONFIRMED"
+    ssrBosStatus   := "CONFIRMED"
+    ssrZoneStatus  := zoneActive ? "CONFIRMED" : "INVALID"
+    ssrConfStatus  := "PENDING"   // will be overwritten below if zones found
+
+    if zoneActive
+        ssrConfluenceCount := 0
+
+        // CONF-01: VWAP proximity — zone midpoint within 5 pts of RTH VWAP
+        bool confVwap = math.abs(zoneMidpoint - vwapValue) <= 5.0
+
+        // CONF-02: Fibonacci retracement 50-79% band overlap
+        // fibSweepExtreme preserved from Phase 3 pre-clear block (never na here)
+        // bosPrice persists from Phase 3 BOS detection
+        float fibLeg  = math.abs(fibSweepExtreme - bosPrice)
+        float fibLow  = math.min(fibSweepExtreme, bosPrice)
+        bool  confFib = false
+        if not na(fibSweepExtreme) and not na(bosPrice) and fibLeg > 0.0
+            float fib50 = fibLow + 0.50 * fibLeg
+            float fib79 = fibLow + 0.79 * fibLeg
+            // Overlap: any part of zone intersects 50-79% band
+            confFib := zoneHigh >= fib50 and zoneLow <= fib79
+
+        // CONF-03: 1H order block overlap — last opposing-color 1H candle in 10-bar lookback
+        // Direction: bearish sweep + bullish BOS → look for bearish 1H candle (OB to buy from)
+        //            bullish sweep + bearish BOS → look for bullish 1H candle (OB to sell from)
+        bool conf1hOB = false
+        for i = 1 to 10
+            if not conf1hOB
+                bool is1hBearish     = htf1h_close[i] < htf1h_open[i]
+                bool is1hBullish     = htf1h_close[i] > htf1h_open[i]
+                bool matchingCandle  = (zoneSweepDirection == "BEARISH" and is1hBearish) or
+                                       (zoneSweepDirection == "BULLISH" and is1hBullish)
+                if matchingCandle
+                    // Overlap: OB candle range intersects zone range
+                    bool overlaps = htf1h_high[i] >= zoneLow and htf1h_low[i] <= zoneHigh
+                    if overlaps
+                        conf1hOB := true
+
+        // Tally count
+        if confVwap
+            ssrConfluenceCount += 1
+        if confFib
+            ssrConfluenceCount += 1
+        if conf1hOB
+            ssrConfluenceCount += 1
+
+        // CONF-04: valid when any single check passes (>= 1)
+        bool setupValid = ssrConfluenceCount >= 1
+
+        // Update Confluence SSR status
+        ssrConfStatus := setupValid ? "CONFIRMED" : "INVALID"
+
+        // Phase 7: Signal booleans — SIGNAL-01, SIGNAL-02, SIGNAL-03, SIGNAL-04
+        // Fires exactly once per setup: bosConfirmed gate + barstate.isconfirmed = single-bar window
+        if ssrConfStatus == "CONFIRMED"
+            bool isBuySignal  = zoneSweepDirection == "BEARISH"   // bearish sweep → bullish reversal → BUY
+            bool isSellSignal = zoneSweepDirection == "BULLISH"   // bullish sweep → bearish reversal → SELL
+
+            buySignalBar  := isBuySignal
+            sellSignalBar := isSellSignal
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // Single-bar pulse: reset so zone scan does not re-run on subsequent bars.
+    // Phase 5 reads zoneActive/zoneType/etc. (persistent vars), not bosConfirmed.
+    bosConfirmed := false
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── HTF BIAS STATE ────────────────────────────────────────────────────────────
+// BIAS-01: 4H structural bias via HH/HL (bullish) vs LH/LL (bearish)
+// Pivot values fire non-na only at confirmation bar (rightbars=2 lag = ~96 5M bars after swing peak).
+// Acceptable for structural bias — not an entry signal.
+var float htf4h_ph1 = na   // most recent confirmed 4H swing high
+var float htf4h_ph2 = na   // prior confirmed 4H swing high
+var float htf4h_pl1 = na   // most recent confirmed 4H swing low
+var float htf4h_pl2 = na   // prior confirmed 4H swing low
+var string bias4h   = "NEUTRAL"
+
+if barstate.isconfirmed
+    if not na(htf4h_ph)
+        htf4h_ph2 := htf4h_ph1
+        htf4h_ph1 := htf4h_ph
+    if not na(htf4h_pl)
+        htf4h_pl2 := htf4h_pl1
+        htf4h_pl1 := htf4h_pl
+    if not na(htf4h_ph1) and not na(htf4h_ph2) and not na(htf4h_pl1) and not na(htf4h_pl2)
+        isHH = htf4h_ph1 > htf4h_ph2
+        isHL = htf4h_pl1 > htf4h_pl2
+        isLH = htf4h_ph1 < htf4h_ph2
+        isLL = htf4h_pl1 < htf4h_pl2
+        if isHH and isHL
+            bias4h := "BULLISH"
+        else if isLH and isLL
+            bias4h := "BEARISH"
+        else
+            bias4h := "NEUTRAL"
+
+// BIAS-02: 1H BOS direction — most recent 1H close beyond a 1H swing point
+var float last1hSwingHigh = na
+var float last1hSwingLow  = na
+var string bos1h          = "NEUTRAL"
+
+if barstate.isconfirmed
+    if not na(htf1h_ph)
+        last1hSwingHigh := htf1h_ph
+    if not na(htf1h_pl)
+        last1hSwingLow  := htf1h_pl
+    if not na(last1hSwingHigh) and htf1h_close > last1hSwingHigh
+        bos1h := "BULLISH"
+    else if not na(last1hSwingLow) and htf1h_close < last1hSwingLow
+        bos1h := "BEARISH"
+
+// BIAS-03: VWAP positioning bias — ±5 point threshold (locked decision)
+// Computed at barstate.isconfirmed so value is current at barstate.islast table render.
+var string vwapBias = "NEUTRAL"
+if barstate.isconfirmed
+    if close > vwapValue + 5.0
+        vwapBias := "BULLISH"
+    else if close < vwapValue - 5.0
+        vwapBias := "BEARISH"
+    else
+        vwapBias := "NEUTRAL"
+
+// VOLT-01/02/03: Volatility regime from 1H ATR vs 20-day 1H ATR average
+// htf1h_atr    = ta.atr(14) on 1H chart (returned from expanded 1H security tuple)
+// htf1h_atrAvg = ta.sma(ta.atr(14), 480) inside 1H security context = 20-day 1H ATR baseline
+var string voltRegime = "NORMAL"
+if barstate.isconfirmed and not na(htf1h_atr) and not na(htf1h_atrAvg)
+    if htf1h_atr > htf1h_atrAvg * 1.5
+        voltRegime := "HIGH"
+    else if htf1h_atr < htf1h_atrAvg * 0.7
+        voltRegime := "LOW"
+    else
+        voltRegime := "NORMAL"
+
+// ── BIAS COMPOSITE ────────────────────────────────────────────────────────────
+// Overall bias: strictest composite — BULLISH only when 4H + 1H BOS + VWAP all agree BULLISH.
+// MIXED when any signal disagrees.
+// CONFLICT: separate condition — fires when 4H structural bias ≠ 1H BOS direction specifically.
+
+var string overallBias = "MIXED"
+var bool   conflictFlag = false
+
+if barstate.isconfirmed
+    overallBias  := (bias4h == "BULLISH" and bos1h == "BULLISH" and vwapBias == "BULLISH") ? "BULLISH" : (bias4h == "BEARISH" and bos1h == "BEARISH" and vwapBias == "BEARISH") ? "BEARISH" : "MIXED"
+    conflictFlag := bias4h != "NEUTRAL" and bos1h != "NEUTRAL" and bias4h != bos1h
+// ─────────────────────────────────────────────────────────────────────────────
+// END OF DETECTION PIPELINE
+// Plan 02 appends strategy entry/exit/gate logic below this line.
+// ─────────────────────────────────────────────────────────────────────────────
