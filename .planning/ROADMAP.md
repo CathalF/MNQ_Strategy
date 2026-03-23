@@ -141,7 +141,11 @@ Plans:
   3. No trade entries appear during Midday Chop (11:00–13:30 ET) or overnight sessions; all open positions are closed at 16:00 ET regardless of P&L
   4. Each trade in the Strategy Tester trade list shows entry at zone midpoint, stop at sweep extreme ± 2 pts, and take-profit at 2R (2× entry-to-stop distance)
   5. The strategy stops entering new trades after 3 entries on a given trading day and pauses entries after 2 consecutive losing trades — both gates visible in the backtest trade list
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 08-01-PLAN.md — strategy() declaration + risk parameter inputs + full SSR detection pipeline replication stripped of all visual code (STRAT-01, STRAT-02)
+- [ ] 08-02-PLAN.md — Strategy entry/exit block, gate counters, EOD hard close, human-verify checkpoint (STRAT-03, STRAT-04, STRAT-05, STRAT-06, STRAT-07)
 
 ## Progress
 
@@ -157,4 +161,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 5. Confluence and SSR Status Panel | 2/2 | Complete   | 2026-03-22 |
 | 6. Polish and Toggles | 1/1 | Complete   | 2026-03-22 |
 | 7. Signal Layer | 2/2 | Complete   | 2026-03-23 |
-| 8. Strategy Script | 0/TBD | Not started | - |
+| 8. Strategy Script | 0/2 | Planned    | - |
