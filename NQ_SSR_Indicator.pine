@@ -23,6 +23,7 @@ bool showSweeps       = input.bool(true, "Sweep Markers",                       
 bool showBOS          = input.bool(true, "BOS Lines & Arrows",                  group = GRP_DETECT)
 bool showFVG          = input.bool(true, "FVG Boxes",                           group = GRP_DETECT)
 bool showOB           = input.bool(true, "OB Boxes",                            group = GRP_DETECT)
+bool showSignals      = input.bool(true, "Signal Arrows",                       group = GRP_DETECT)
 bool showBiasPanel    = input.bool(true, "HTF Bias Panel",                      group = GRP_PANELS)
 bool showSsrPanel     = input.bool(true, "SSR Panel",                           group = GRP_PANELS)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -35,6 +36,7 @@ bool showSsrPanel     = input.bool(true, "SSR Panel",                           
 var linePool  = array.new<line>(0)
 var labelPool = array.new<label>(0)
 var boxPool   = array.new<box>(0)
+var array<label> signalLabelPool = array.new<label>(0)   // Phase 7: signal arrow labels, separate from labelPool (STATE.md decision)
 
 // Per-pool size constants — total across all phases must stay under 500 per type
 var int MAX_LEVEL_LINES  = 30   // raised from 10 for Phase 3: 10 reference + 20 BOS lines
@@ -589,6 +591,13 @@ var label  sweepLabelId      = na      // stored label ref — mutated to gray o
 var bool   bosConfirmed = false   // single-bar pulse — true only on the bar BOS fires
 var float  bosPrice     = na      // swing point price that was broken (Phase 4/5 use for Fib)
 var int    bosBar       = na      // bar_index of BOS confirmation candle
+
+// Phase 7: script-scope confluence count (promoted from local — see Task 2)
+var int ssrConfluenceCount = 0
+
+// Phase 7: signal fire booleans — reset each bar, set true only on confirmation bar
+var bool buySignalBar  = false
+var bool sellSignalBar = false
 
 // Zone scan boundary preservation (Phase 4 left-edge context — Research.md Pattern 1)
 // Must be declared here; assigned in the bosFired block BEFORE sweep vars are cleared.
