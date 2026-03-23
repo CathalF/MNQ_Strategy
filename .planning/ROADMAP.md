@@ -161,4 +161,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 5. Confluence and SSR Status Panel | 2/2 | Complete   | 2026-03-22 |
 | 6. Polish and Toggles | 1/1 | Complete   | 2026-03-22 |
 | 7. Signal Layer | 2/2 | Complete   | 2026-03-23 |
-| 8. Strategy Script | 0/2 | Planned    | - |
+| 8. Strategy Script | 1/2 | In Progress|  |

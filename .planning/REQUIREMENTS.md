@@ -23,8 +23,8 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 ### Strategy Script
 
-- [ ] **STRAT-01**: Companion strategy() script file configured for MNQ: initial_capital=50000, commission per contract, slippage, pyramiding=0
-- [ ] **STRAT-02**: Full SSR detection pipeline replicated verbatim in the strategy script (no simplification) so entry triangles match indicator signal arrows on the same chart
+- [x] **STRAT-01**: Companion strategy() script file configured for MNQ: initial_capital=50000, commission per contract, slippage, pyramiding=0
+- [x] **STRAT-02**: Full SSR detection pipeline replicated verbatim in the strategy script (no simplification) so entry triangles match indicator signal arrows on the same chart
 - [ ] **STRAT-03**: Strategy respects session gates — no entries during Midday Chop (11:00–13:30 ET) or overnight
 - [ ] **STRAT-04**: Strategy enters at zone midpoint (limit order), stops out at sweep extreme (fibSweepExtreme ± 2 pts), takes profit at 2R
 - [ ] **STRAT-05**: Strategy flattens all positions at 16:00 ET via strategy.close_all() (end-of-day hard close)
@@ -106,8 +106,8 @@ Requirements for v1.1 milestone: Signals & Backtest.
 | ALRT-01 | Phase 7 | Complete |
 | ALRT-02 | Phase 7 | Complete |
 | ALRT-03 | Phase 7 | Complete |
-| STRAT-01 | Phase 8 | Pending |
-| STRAT-02 | Phase 8 | Pending |
+| STRAT-01 | Phase 8 | Complete |
+| STRAT-02 | Phase 8 | Complete |
 | STRAT-03 | Phase 8 | Pending |
 | STRAT-04 | Phase 8 | Pending |
 | STRAT-05 | Phase 8 | Pending |
