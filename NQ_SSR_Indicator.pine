@@ -1542,3 +1542,36 @@ if barstate.islast
             frame_width  = 1
         )
 // ─────────────────────────────────────────────────────────────────────────────
+
+// ── PHASE 7: ALERT WIRING ─────────────────────────────────────────────────────
+// ALRT-01, ALRT-02, ALRT-03 (REQUIREMENTS.md)
+//
+// alertcondition() message must be const string (compile-time fixed).
+// Dynamic values are exposed via hidden plot() calls and injected via {{plot("name")}} tokens.
+// {{time}} outputs UTC ISO-8601 format — ET conversion is not available in alertcondition() messages.
+//
+// buySignalBar / sellSignalBar are var bool at script scope (Plan 01 Task 2):
+//   - Reset to false every bar (unconditional reset at top of bar execution)
+//   - Set to true only inside the bosConfirmed + barstate.isconfirmed + ssrConfStatus == "CONFIRMED" block
+//   - Provides exactly-once alertcondition() fire per setup confirmation
+
+// Hidden plots: expose series values for {{plot("name")}} placeholder substitution.
+// display=display.none — renders nothing on chart, zero visual impact.
+plot(zoneMidpoint,                "zoneMidpoint",        display = display.none)
+plot(fibSweepExtreme,             "fibSweepExtreme",     display = display.none)
+plot(float(ssrConfluenceCount),   "ssrConfluenceCount",  display = display.none)
+
+// ALRT-01: Buy signal — separately wirable in TradingView alert dialog
+alertcondition(
+    buySignalBar,
+    title   = "SSR Buy Signal",
+    message = 'SSR Buy Signal | {{ticker}} | {{time}} | Mid:{{plot("zoneMidpoint")}} | Stop:{{plot("fibSweepExtreme")}} | Conf:{{plot("ssrConfluenceCount")}}'
+)
+
+// ALRT-02: Sell signal — separately wirable in TradingView alert dialog
+alertcondition(
+    sellSignalBar,
+    title   = "SSR Sell Signal",
+    message = 'SSR Sell Signal | {{ticker}} | {{time}} | Mid:{{plot("zoneMidpoint")}} | Stop:{{plot("fibSweepExtreme")}} | Conf:{{plot("ssrConfluenceCount")}}'
+)
+// ─────────────────────────────────────────────────────────────────────────────
