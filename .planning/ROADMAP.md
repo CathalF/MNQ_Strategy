@@ -125,7 +125,11 @@ Plans:
   3. Each signal label displays zone midpoint price and confluence count in the format "SSR BUY | 19875.50 | Conf:2" (or SELL equivalent), readable directly on the chart
   4. TradingView's alert dialog shows two separately wirable conditions ("SSR Buy Signal" and "SSR Sell Signal"); each alert message contains ticker symbol, bar time, zone midpoint price, and stop reference price
   5. Toggling showSignals off hides all signal arrows and labels immediately; the two alertcondition() registrations remain active and wirable in the alert dialog regardless of toggle state
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 07-01-PLAN.md — Signal declarations: showSignals toggle, signalLabelPool, ssrConfluenceCount promotion, signal label creation block (SIGNAL-01, 02, 03, 04)
+- [ ] 07-02-PLAN.md — Alert wiring: hidden plot() exports, alertcondition() calls at script scope, Phase 7 visual checkpoint (ALRT-01, 02, 03)
 
 ### Phase 8: Strategy Script
 **Goal**: A companion NQ_SSR_Strategy.pine file replicates the full SSR detection pipeline in a strategy() compilation context, enabling Strategy Tester to report P&L, win rate, profit factor, and max drawdown for the SSR setup over historical NQ/MNQ data with realistic MNQ commission, slippage, and risk rules applied.
