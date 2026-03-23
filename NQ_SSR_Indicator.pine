@@ -621,6 +621,10 @@ grayOutSweepLabel() =>
         label.set_color(sweepLabelId,    color.new(color.gray, 50))
         label.set_textcolor(sweepLabelId, color.new(color.gray, 30))
 
+// Phase 7: reset signal booleans each bar (alertcondition must fire exactly once)
+buySignalBar  := false
+sellSignalBar := false
+
 if barstate.isconfirmed
     // ── 1. PENDING WINDOW ADVANCEMENT ─────────────────────────────────────────
     // Advance pending counter and check for reversal confirmation (SWEP-02).
@@ -1185,7 +1189,7 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
     ssrConfStatus  := "PENDING"   // will be overwritten below if zones found
 
     if zoneActive
-        int confluenceCount = 0
+        ssrConfluenceCount := 0
 
         // CONF-01: VWAP proximity — zone midpoint within 5 pts of RTH VWAP
         bool confVwap = math.abs(zoneMidpoint - vwapValue) <= 5.0
@@ -1220,17 +1224,44 @@ if bosConfirmed and barstate.isconfirmed and not na(zoneSearchFromBar)
 
         // Tally count
         if confVwap
-            confluenceCount += 1
+            ssrConfluenceCount += 1
         if confFib
-            confluenceCount += 1
+            ssrConfluenceCount += 1
         if conf1hOB
-            confluenceCount += 1
+            ssrConfluenceCount += 1
 
         // CONF-04: valid when any single check passes (>= 1)
-        bool setupValid = confluenceCount >= 1
+        bool setupValid = ssrConfluenceCount >= 1
 
         // Update Confluence SSR status
         ssrConfStatus := setupValid ? "CONFIRMED" : "INVALID"
+
+        // Phase 7: Signal arrows — SIGNAL-01, SIGNAL-02, SIGNAL-03, SIGNAL-04
+        // Fires exactly once per setup: bosConfirmed gate + barstate.isconfirmed = single-bar window
+        if ssrConfStatus == "CONFIRMED"
+            bool isBuySignal  = zoneSweepDirection == "BEARISH"   // bearish sweep → bullish reversal → BUY
+            bool isSellSignal = zoneSweepDirection == "BULLISH"   // bullish sweep → bearish reversal → SELL
+
+            buySignalBar  := isBuySignal
+            sellSignalBar := isSellSignal
+
+            if showSignals
+                string signalText = isBuySignal
+                    ? "SSR BUY | "  + str.tostring(zoneMidpoint, "#.##") + " | Conf:" + str.tostring(ssrConfluenceCount)
+                    : "SSR SELL | " + str.tostring(zoneMidpoint, "#.##") + " | Conf:" + str.tostring(ssrConfluenceCount)
+
+                label signalLbl = label.new(
+                    x         = bar_index,
+                    y         = isBuySignal ? low - 0.5 * ta.atr(14) : high + 0.5 * ta.atr(14),
+                    text      = signalText,
+                    style     = isBuySignal ? label.style_label_up : label.style_label_down,
+                    color     = isBuySignal ? color.green : color.red,
+                    textcolor = color.white,
+                    size      = size.small
+                )
+                array.push(signalLabelPool, signalLbl)
+                if array.size(signalLabelPool) > 20
+                    label.delete(array.shift(signalLabelPool))
 
         // Mutate box borders on valid setups — Option A: stored box references
         // box.set_border_color() and box.set_border_width() confirmed v6 API
