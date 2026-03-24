@@ -1,34 +1,34 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.1
-milestone_name: milestone
-status: complete
-stopped_at: Completed 08-02-PLAN.md
+milestone: v2.0
+milestone_name: Monte Carlo Analysis Suite
+status: defining requirements
+stopped_at: —
 last_updated: "2026-03-24T00:00:00.000Z"
-last_activity: 2026-03-24 — Plan 08-02 executed; strategy entry/exit block, gate counters, EOD close — all 7 STRAT requirements human-verified in TradingView Strategy Tester. Phase 8 and v1.1 milestone complete.
+last_activity: 2026-03-24 — Milestone v2.0 started; defining requirements for Python Monte Carlo simulation system.
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 16
-  completed_plans: 16
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-03-22)
+See: .planning/PROJECT.md (updated 2026-03-24)
 
 **Core value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
-**Current focus:** v1.1 Signals & Backtest — Phase 8: Strategy Backtest (Phase 7 complete; ready for Phase 8)
+**Current focus:** v2.0 Monte Carlo Analysis Suite — defining requirements
 
 ## Current Position
 
-Phase: Phase 8 — Strategy Script (COMPLETE)
-Plan: 02 complete — Phase 8 fully done — v1.1 MILESTONE COMPLETE
-Status: Phase 8 complete — all 7 STRAT requirements human-verified in TradingView Strategy Tester
-Last activity: 2026-03-24 — Plan 08-02 executed; strategy entry/exit block, gate counters, EOD close — all 7 STRAT requirements human-verified in TradingView Strategy Tester
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-03-24 — Milestone v2.0 started
 
 Progress: [██████████] 100%
 
