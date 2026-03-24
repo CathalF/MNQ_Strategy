@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: milestone
-status: verifying
-stopped_at: Completed 08-01-PLAN.md
-last_updated: "2026-03-23T21:06:06.994Z"
-last_activity: 2026-03-23 — Plan 07-02 executed; alertcondition() buy/sell wiring, hidden plot() exports, all 7 Phase 7 requirements verified
+status: complete
+stopped_at: Completed 08-02-PLAN.md
+last_updated: "2026-03-24T00:00:00.000Z"
+last_activity: 2026-03-24 — Plan 08-02 executed; strategy entry/exit block, gate counters, EOD close — all 7 STRAT requirements human-verified in TradingView Strategy Tester. Phase 8 and v1.1 milestone complete.
 progress:
   total_phases: 8
-  completed_phases: 7
+  completed_phases: 8
   total_plans: 16
-  completed_plans: 15
-  percent: 88
+  completed_plans: 16
+  percent: 100
 ---
 
 # Project State
@@ -25,12 +25,12 @@ See: .planning/PROJECT.md (updated 2026-03-22)
 
 ## Current Position
 
-Phase: Phase 7 — Signal Layer (COMPLETE)
-Plan: 02 complete — Phase 7 fully done
-Status: Phase 7 complete — signal arrows + alertcondition() wiring human-verified in TradingView
-Last activity: 2026-03-23 — Plan 07-02 executed; alertcondition() buy/sell wiring, hidden plot() exports, all 7 Phase 7 requirements verified
+Phase: Phase 8 — Strategy Script (COMPLETE)
+Plan: 02 complete — Phase 8 fully done — v1.1 MILESTONE COMPLETE
+Status: Phase 8 complete — all 7 STRAT requirements human-verified in TradingView Strategy Tester
+Last activity: 2026-03-24 — Plan 08-02 executed; strategy entry/exit block, gate counters, EOD close — all 7 STRAT requirements human-verified in TradingView Strategy Tester
 
-Progress: [████████░░] 88%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -63,6 +63,7 @@ Progress: [████████░░] 88%
 | Phase 06-polish-and-toggles P01 | 4 | 2 tasks | 1 files |
 | Phase 06-polish-and-toggles P01 | 10 | 3 tasks | 1 files |
 | Phase 08-strategy-script P01 | 4 | 2 tasks | 1 files |
+| Phase 08-strategy-script P02 | 1 | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -131,18 +132,21 @@ Recent decisions affecting current work:
 - [Phase 07-02]: alertcondition() unconditional (not gated by showSignals) — traders can wire alerts regardless of arrow display preference
 - [Phase 07-02]: float(ssrConfluenceCount) cast required — plot() expects float, ssrConfluenceCount is var int
 - [Phase 08-strategy-script]: NQ_SSR_Strategy.pine detection pipeline copied verbatim from indicator with all drawing code stripped; strategy() uses commission_type=cash_per_contract commission_value=4.20 (conservative dollar-8.40 round-trip)
+- [Phase 08-02]: strategy.entry() placed BEFORE bosConfirmed := false reset — placing after produces zero fills with no compiler error (silent failure); single-bar window ordering is critical
+- [Phase 08-02]: dailyTradeCount reset uses isRthOpen pulse not dayofmonth — overnight NQ bars span calendar day boundaries; dayofmonth misfires at midnight
+- [Phase 08-02]: ta.change(strategy.closedtrades) > 0 for gate counter updates — fires on bar trade closes; strategy.closedtrades.profit() net-of-commission so break-even counts as loss for consecLossCount
+- [Phase 08-02]: strategy.cancel() called unconditionally each confirmed bar — cancel() is no-op if already filled; enforces single-bar limit order validity rule
 
 ### Pending Todos
 
-- Verify strategy() parameter names (commission_type, commission_value, calc_on_every_tick) against Pine Script v6 reference before Phase 8 plan generation
-- Verify current CME MNQ commission rates before finalizing commission_value in STRAT-01
+- None — v1.1 milestone fully complete.
 
 ### Blockers/Concerns
 
-- None — Phase 7 fully complete. Verify strategy() parameter names and MNQ commission rates before Phase 8 plan generation.
+- None — Phase 8 and v1.1 milestone fully complete.
 
 ## Session Continuity
 
-Last session: 2026-03-23T21:06:06.991Z
-Stopped at: Completed 08-01-PLAN.md
+Last session: 2026-03-24T00:00:00.000Z
+Stopped at: Completed 08-02-PLAN.md
 Resume file: None

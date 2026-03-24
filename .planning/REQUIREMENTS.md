@@ -25,11 +25,11 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 - [x] **STRAT-01**: Companion strategy() script file configured for MNQ: initial_capital=50000, commission per contract, slippage, pyramiding=0
 - [x] **STRAT-02**: Full SSR detection pipeline replicated verbatim in the strategy script (no simplification) so entry triangles match indicator signal arrows on the same chart
-- [ ] **STRAT-03**: Strategy respects session gates — no entries during Midday Chop (11:00–13:30 ET) or overnight
-- [ ] **STRAT-04**: Strategy enters at zone midpoint (limit order), stops out at sweep extreme (fibSweepExtreme ± 2 pts), takes profit at 2R
-- [ ] **STRAT-05**: Strategy flattens all positions at 16:00 ET via strategy.close_all() (end-of-day hard close)
-- [ ] **STRAT-06**: Daily trade count gate: strategy stops entering new trades after 3 entries per trading day
-- [ ] **STRAT-07**: Consecutive loss gate: strategy pauses entries after 2 consecutive losing trades
+- [x] **STRAT-03**: Strategy respects session gates — no entries during Midday Chop (11:00–13:30 ET) or overnight
+- [x] **STRAT-04**: Strategy enters at zone midpoint (limit order), stops out at sweep extreme (fibSweepExtreme ± 2 pts), takes profit at 2R
+- [x] **STRAT-05**: Strategy flattens all positions at 16:00 ET via strategy.close_all() (end-of-day hard close)
+- [x] **STRAT-06**: Daily trade count gate: strategy stops entering new trades after 3 entries per trading day
+- [x] **STRAT-07**: Consecutive loss gate: strategy pauses entries after 2 consecutive losing trades
 
 ## v1.0 Requirements (Validated — shipped 2026-03-22)
 
@@ -108,11 +108,11 @@ Requirements for v1.1 milestone: Signals & Backtest.
 | ALRT-03 | Phase 7 | Complete |
 | STRAT-01 | Phase 8 | Complete |
 | STRAT-02 | Phase 8 | Complete |
-| STRAT-03 | Phase 8 | Pending |
-| STRAT-04 | Phase 8 | Pending |
-| STRAT-05 | Phase 8 | Pending |
-| STRAT-06 | Phase 8 | Pending |
-| STRAT-07 | Phase 8 | Pending |
+| STRAT-03 | Phase 8 | Complete |
+| STRAT-04 | Phase 8 | Complete |
+| STRAT-05 | Phase 8 | Complete |
+| STRAT-06 | Phase 8 | Complete |
+| STRAT-07 | Phase 8 | Complete |
 
 **Coverage:**
 - v1.1 requirements: 14 total

@@ -21,7 +21,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 5: Confluence and SSR Status Panel** - Confluence scoring against VWAP, Fib, and HTF OB, plus four-phase SSR status table (completed 2026-03-22)
 - [x] **Phase 6: Polish and Toggles** - Per-component input toggles, consistent color-coding, multi-timeframe validation, and DST boundary testing (completed 2026-03-22)
 - [x] **Phase 7: Signal Layer** - Buy/sell arrows on chart at SSR confirmation bars, signal labels with zone midpoint and confluence count, and alertcondition() wiring for push/email notifications (completed 2026-03-23)
-- [ ] **Phase 8: Strategy Script** - Companion NQ_SSR_Strategy.pine file replicating full SSR detection pipeline in a strategy() context with realistic MNQ commission/slippage parameters, session gates, entry/stop/target logic, and trade count/consecutive loss guards
+- [x] **Phase 8: Strategy Script** - Companion NQ_SSR_Strategy.pine file replicating full SSR detection pipeline in a strategy() context with realistic MNQ commission/slippage parameters, session gates, entry/stop/target logic, and trade count/consecutive loss guards (completed 2026-03-24)
 
 ## Phase Details
 
@@ -144,8 +144,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 08-01-PLAN.md — strategy() declaration + risk parameter inputs + full SSR detection pipeline replication stripped of all visual code (STRAT-01, STRAT-02)
-- [ ] 08-02-PLAN.md — Strategy entry/exit block, gate counters, EOD hard close, human-verify checkpoint (STRAT-03, STRAT-04, STRAT-05, STRAT-06, STRAT-07)
+- [x] 08-01-PLAN.md — strategy() declaration + risk parameter inputs + full SSR detection pipeline replication stripped of all visual code (STRAT-01, STRAT-02)
+- [x] 08-02-PLAN.md — Strategy entry/exit block, gate counters, EOD hard close, human-verify checkpoint (STRAT-03, STRAT-04, STRAT-05, STRAT-06, STRAT-07)
 
 ## Progress
 
@@ -161,4 +161,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 5. Confluence and SSR Status Panel | 2/2 | Complete   | 2026-03-22 |
 | 6. Polish and Toggles | 1/1 | Complete   | 2026-03-22 |
 | 7. Signal Layer | 2/2 | Complete   | 2026-03-23 |
-| 8. Strategy Script | 1/2 | In Progress|  |
+| 8. Strategy Script | 2/2 | Complete   | 2026-03-24 |
