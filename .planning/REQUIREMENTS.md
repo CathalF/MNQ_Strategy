@@ -1,8 +1,45 @@
-# Requirements: NQ SSR TradingView Indicator
+# Requirements: NQ SSR Trading System
 
 **Defined:** 2026-03-15
-**Updated:** 2026-03-22 (v1.1 requirements added; traceability updated after roadmap creation)
+**Updated:** 2026-03-25 (v2.0 requirements added)
 **Core Value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
+
+## v2.0 Requirements
+
+Requirements for v2.0 milestone: Monte Carlo Analysis Suite.
+
+### Configuration
+
+- [ ] **CFG-01**: User can configure all simulation parameters in a clearly labeled top-of-file CONFIG block (`N_SIMULATIONS`, `STARTING_EQUITY`, `RUIN_THRESHOLD`, `PROP_DRAWDOWN_LIMIT`, `PROP_PROFIT_TARGET`, `INPUT_FILE`)
+
+### Data Ingestion
+
+- [ ] **INGEST-01**: Script reads a TradingView Strategy Tester CSV export with UTF-8 BOM-safe encoding and a defensive column alias mapping covering all known TradingView column name variants
+- [ ] **INGEST-02**: Script filters to exit rows only and extracts a clean 1D float array of per-trade P&L
+- [ ] **INGEST-03**: Script exits with a human-readable error (not a traceback) when the CSV is missing, empty, has no recognizable profit column, or contains fewer than 20 trades; warns but continues for 20–50 trades
+
+### Simulation Engine
+
+- [ ] **SIM-01**: Engine generates N bootstrap iterations by sampling trades with replacement using a vectorized numpy call (no Python-level loop)
+- [ ] **SIM-02**: Each iteration produces a complete equity curve starting at `STARTING_EQUITY`, stored as one row of an `(N, n_trades+1)` matrix
+
+### Analysis
+
+- [ ] **ANLYS-01**: Script computes the maximum drawdown for each simulated equity curve using running-peak logic
+- [ ] **ANLYS-02**: Script computes the final equity value for each simulated equity curve
+- [ ] **ANLYS-03**: Script calculates probability of ruin as the fraction of simulations where minimum equity fell below `STARTING_EQUITY − RUIN_THRESHOLD`
+- [ ] **ANLYS-04**: Script calculates prop firm pass rate as the fraction of simulations where final equity exceeded `PROP_PROFIT_TARGET` AND max drawdown stayed within `PROP_DRAWDOWN_LIMIT`
+- [ ] **ANLYS-05**: Script computes percentile bands (10/25/50/75/90/95/99) across all simulations at each trade step for the confidence interval chart
+
+### Visualisation
+
+- [ ] **CHART-01**: Script produces a drawdown distribution histogram with annotated vertical lines at the 50th/75th/90th/95th/99th percentile drawdowns and a red reference line at `PROP_DRAWDOWN_LIMIT`
+- [ ] **CHART-02**: Script produces a return distribution histogram annotated with mean, median, std deviation, a green line at `PROP_PROFIT_TARGET`, and the historical actual return marked
+- [ ] **CHART-03**: Script produces an equity curve confidence interval plot with shaded 10/25/75/90th percentile bands, median curve, historical equity overlay, and horizontal reference lines at starting equity, profit target, and drawdown limit
+
+### Console Output
+
+- [ ] **CONS-01**: Script prints a summary table to stdout: total trades, win rate, avg win, avg loss, profit factor; P(ruin), P(pass); final equity and max drawdown at the 10th/25th/50th/75th/90th/95th/99th percentiles
 
 ## v1.1 Requirements
 
@@ -71,7 +108,7 @@ Requirements for v1.1 milestone: Signals & Backtest.
 - ✓ **CONF-01–04**: VWAP proximity, Fib 50-79%, HTF OB overlap scoring — v1.0
 - ✓ **SSRP-01–04**: Four-phase SSR status panel — v1.0
 
-## v2+ Requirements
+## Future Requirements (v3+)
 
 ### Signal Enhancements
 
@@ -99,6 +136,21 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| CFG-01 | Phase 9 | Pending |
+| INGEST-01 | Phase 9 | Pending |
+| INGEST-02 | Phase 9 | Pending |
+| INGEST-03 | Phase 9 | Pending |
+| SIM-01 | Phase 10 | Pending |
+| SIM-02 | Phase 10 | Pending |
+| ANLYS-01 | Phase 10 | Pending |
+| ANLYS-02 | Phase 10 | Pending |
+| ANLYS-03 | Phase 10 | Pending |
+| ANLYS-04 | Phase 10 | Pending |
+| ANLYS-05 | Phase 10 | Pending |
+| CHART-01 | Phase 11 | Pending |
+| CHART-02 | Phase 11 | Pending |
+| CHART-03 | Phase 11 | Pending |
+| CONS-01 | Phase 12 | Pending |
 | SIGNAL-01 | Phase 7 | Complete (07-01) |
 | SIGNAL-02 | Phase 7 | Complete (07-01) |
 | SIGNAL-03 | Phase 7 | Complete (07-01) |
@@ -115,10 +167,9 @@ Requirements for v1.1 milestone: Signals & Backtest.
 | STRAT-07 | Phase 8 | Complete |
 
 **Coverage:**
-- v1.1 requirements: 14 total
-- Mapped to phases: 14
-- Unmapped: 0 — coverage 100%
+- v2.0 requirements: 15 total — mapped to phases 9–12, coverage 100%
+- v1.1 requirements: 14 total — mapped to phases 7–8, coverage 100%
 
 ---
 *Requirements defined: 2026-03-15*
-*Last updated: 2026-03-23 after Phase 7 Plan 01 completion*
+*Last updated: 2026-03-25 after v2.0 milestone requirements defined*
