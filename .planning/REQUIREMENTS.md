@@ -1,7 +1,7 @@
 # Requirements: NQ SSR Trading System
 
 **Defined:** 2026-03-15
-**Updated:** 2026-03-25 (v2.0 requirements added)
+**Updated:** 2026-03-25 (v2.0 requirements added; traceability updated after roadmap)
 **Core Value:** Automatically identify and visually highlight valid SSR setups so the trader can focus on execution rather than manual chart reading.
 
 ## v2.0 Requirements
@@ -147,10 +147,10 @@ Requirements for v1.1 milestone: Signals & Backtest.
 | ANLYS-03 | Phase 10 | Pending |
 | ANLYS-04 | Phase 10 | Pending |
 | ANLYS-05 | Phase 10 | Pending |
-| CHART-01 | Phase 11 | Pending |
-| CHART-02 | Phase 11 | Pending |
-| CHART-03 | Phase 11 | Pending |
-| CONS-01 | Phase 12 | Pending |
+| CONS-01 | Phase 11 | Pending |
+| CHART-01 | Phase 12 | Pending |
+| CHART-02 | Phase 12 | Pending |
+| CHART-03 | Phase 12 | Pending |
 | SIGNAL-01 | Phase 7 | Complete (07-01) |
 | SIGNAL-02 | Phase 7 | Complete (07-01) |
 | SIGNAL-03 | Phase 7 | Complete (07-01) |
@@ -172,4 +172,4 @@ Requirements for v1.1 milestone: Signals & Backtest.
 
 ---
 *Requirements defined: 2026-03-15*
-*Last updated: 2026-03-25 after v2.0 milestone requirements defined*
+*Last updated: 2026-03-25 after v2.0 roadmap finalized*

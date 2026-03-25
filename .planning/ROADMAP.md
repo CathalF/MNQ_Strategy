@@ -1,29 +1,15 @@
-# Roadmap: NQ SSR TradingView Indicator
+# Roadmap: NQ SSR Trading System
 
-## Overview
+## Milestones
 
-Build a Pine Script v6 TradingView indicator that visually detects and marks the complete Sweep-Shift-Retest (SSR) setup on NQ/MNQ futures charts. The build follows the SSR pipeline order: foundation infrastructure first (drawing pools, session detection, key levels, MTF scaffolding), then the HTF bias engine, then sequential SSR phase detection (Sweep → BOS → Zone → Confluence), and finally polish and toggles. Each phase delivers a verifiable, runnable piece of the indicator — nothing ships unless it compiles and visually validates on a real NQ chart.
-
-v1.1 adds a signal layer (buy/sell arrows + alertcondition() wiring) directly to the existing indicator file, then a companion strategy() script for Strategy Tester backtesting.
+- ✅ **v1.0 Full SSR Detection Indicator** - Phases 1–6 (shipped 2026-03-22)
+- ✅ **v1.1 Signals and Backtest** - Phases 7–8 (shipped 2026-03-24)
+- 🚧 **v2.0 Monte Carlo Analysis Suite** - Phases 9–12 (in progress)
 
 ## Phases
 
-**Phase Numbering:**
-- Integer phases (1, 2, 3): Planned milestone work
-- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
-
-Decimal phases appear between their surrounding integers in numeric order.
-
-- [x] **Phase 1: Foundation** - Indicator scaffold, drawing pools, session detection, key reference levels, and MTF infrastructure (completed 2026-03-15)
-- [x] **Phase 2: HTF Bias Engine** - 4H structure bias, 1H BOS direction, VWAP positioning, volatility regime, and bias dashboard panel (completed 2026-03-16)
-- [x] **Phase 3: Sweep and BOS Detection** - Liquidity sweep detection with wick-reversal confirmation and 5M break of structure state machine (completed 2026-03-16)
-- [x] **Phase 4: Zone Detection** - FVG and Order Block identification within confirmed sweep-to-BOS range (completed 2026-03-16)
-- [x] **Phase 5: Confluence and SSR Status Panel** - Confluence scoring against VWAP, Fib, and HTF OB, plus four-phase SSR status table (completed 2026-03-22)
-- [x] **Phase 6: Polish and Toggles** - Per-component input toggles, consistent color-coding, multi-timeframe validation, and DST boundary testing (completed 2026-03-22)
-- [x] **Phase 7: Signal Layer** - Buy/sell arrows on chart at SSR confirmation bars, signal labels with zone midpoint and confluence count, and alertcondition() wiring for push/email notifications (completed 2026-03-23)
-- [x] **Phase 8: Strategy Script** - Companion NQ_SSR_Strategy.pine file replicating full SSR detection pipeline in a strategy() context with realistic MNQ commission/slippage parameters, session gates, entry/stop/target logic, and trade count/consecutive loss guards (completed 2026-03-24)
-
-## Phase Details
+<details>
+<summary>✅ v1.0 Full SSR Detection Indicator (Phases 1–6) — SHIPPED 2026-03-22</summary>
 
 ### Phase 1: Foundation
 **Goal**: The indicator loads on an NQ chart without errors, key reference levels render as labeled horizontal lines, session windows are shaded correctly, VWAP plots, and drawing infrastructure is in place so no subsequent phase can accidentally exceed TradingView's drawing limits.
@@ -39,8 +25,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 Plans:
 - [x] 01-01-PLAN.md — Indicator scaffold: indicator() declaration, FIFO drawing pool arrays, MTF request.security() stubs, session and day boundary boolean helpers
-- [ ] 01-02-PLAN.md — Reference levels: PDH/PDL (with prior-day persistence), ONH/ONL (with RTH freeze), RTH-anchored VWAP
-- [ ] 01-03-PLAN.md — Session shading: bgcolor() windows for all five sessions with priority logic, one-shot labels, Phase 1 visual checkpoint
+- [x] 01-02-PLAN.md — Reference levels: PDH/PDL (with prior-day persistence), ONH/ONL (with RTH freeze), RTH-anchored VWAP
+- [x] 01-03-PLAN.md — Session shading: bgcolor() windows for all five sessions with priority logic, one-shot labels, Phase 1 visual checkpoint
 
 ### Phase 2: HTF Bias Engine
 **Goal**: The indicator displays a glanceable bias dashboard panel showing 4H structural bias, 1H BOS direction, VWAP positioning, and a volatility regime label — all derived from confirmed bars with no repainting.
@@ -70,7 +56,7 @@ Plans:
 
 Plans:
 - [x] 03-01-PLAN.md — 5M/15M pivot security calls, session high/low tracker, sweep state machine and label drawing (SWEP-01 through SWEP-04)
-- [ ] 03-02-PLAN.md — BOS detection, 30-min wall-clock timeout, BOS line/label drawings, pool cap increases, Phase 3 visual checkpoint (BOS-01 through BOS-04)
+- [x] 03-02-PLAN.md — BOS detection, 30-min wall-clock timeout, BOS line/label drawings, pool cap increases, Phase 3 visual checkpoint (BOS-01 through BOS-04)
 
 ### Phase 4: Zone Detection
 **Goal**: After a confirmed BOS, the indicator identifies and draws the FVG and/or Order Block re-entry zones within the sweep-to-BOS candle range, or invalidates the setup if neither zone type exists.
@@ -84,8 +70,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 04-01-PLAN.md — Phase 3 BOS block sweep context preservation + Phase 4 zone state var declarations
-- [ ] 04-02-PLAN.md — FVG scan + OB scan + zone box/midpoint drawings + invalidation + Phase 5 exposure vars + visual checkpoint
+- [x] 04-01-PLAN.md — Phase 3 BOS block sweep context preservation + Phase 4 zone state var declarations
+- [x] 04-02-PLAN.md — FVG scan + OB scan + zone box/midpoint drawings + invalidation + Phase 5 exposure vars + visual checkpoint
 
 ### Phase 5: Confluence and SSR Status Panel
 **Goal**: Each detected zone is scored for confluence (VWAP proximity, Fibonacci 50-79% range, HTF order block overlap) and the SSR status panel displays the live four-phase progression — marking a setup valid only when confluence count is at least 1.
@@ -99,8 +85,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 05-01-PLAN.md — MTF pre-work (htf1h_open tuple expansion, fibSweepExtreme preservation), confluence state vars, box reference vars (lastFvgBox/lastObBox), CONF-01/02/03/04 scoring block, box border mutation, SSR state var updates
-- [ ] 05-02-PLAN.md — SSR STATUS panel table declaration (top-right, 5 rows x 2 cols), barstate.islast rendering block for all 4 phase rows, visual checkpoint
+- [x] 05-01-PLAN.md — MTF pre-work (htf1h_open tuple expansion, fibSweepExtreme preservation), confluence state vars, box reference vars (lastFvgBox/lastObBox), CONF-01/02/03/04 scoring block, box border mutation, SSR state var updates
+- [x] 05-02-PLAN.md — SSR STATUS panel table declaration (top-right, 5 rows x 2 cols), barstate.islast rendering block for all 4 phase rows, visual checkpoint
 
 ### Phase 6: Polish and Toggles
 **Goal**: Every visual component can be individually toggled on/off via input settings, directional color-coding is consistent across all drawing types, and the indicator is validated across multiple timeframes and a DST boundary.
@@ -113,7 +99,12 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 06-01-PLAN.md — Toggle inputs + drawing gates: declare 8 input.bool() toggles in 4 groups, wire all drawing creation sites, color audit + MTF validation checklist
+- [x] 06-01-PLAN.md — Toggle inputs + drawing gates: declare 8 input.bool() toggles in 4 groups, wire all drawing creation sites, color audit + MTF validation checklist
+
+</details>
+
+<details>
+<summary>✅ v1.1 Signals and Backtest (Phases 7–8) — SHIPPED 2026-03-24</summary>
 
 ### Phase 7: Signal Layer
 **Goal**: The existing indicator file surfaces confirmed SSR setups as actionable buy/sell signals — a single arrow+label fires exactly once on the confirmation bar, and two separately wirable alertcondition() calls enable TradingView push and email notifications.
@@ -147,18 +138,85 @@ Plans:
 - [x] 08-01-PLAN.md — strategy() declaration + risk parameter inputs + full SSR detection pipeline replication stripped of all visual code (STRAT-01, STRAT-02)
 - [x] 08-02-PLAN.md — Strategy entry/exit block, gate counters, EOD hard close, human-verify checkpoint (STRAT-03, STRAT-04, STRAT-05, STRAT-06, STRAT-07)
 
+</details>
+
+### 🚧 v2.0 Monte Carlo Analysis Suite (In Progress)
+
+**Milestone Goal:** Build a standalone Python script (`monte_carlo.py`) that ingests a TradingView Strategy Tester CSV export, runs 10,000 bootstrap resampling simulations, and produces a console summary table plus three matplotlib charts — giving the trader probabilistic risk/return analysis of the SSR strategy against a $50k prop firm evaluation account.
+
+#### Phase 9: Data Foundation
+**Goal**: The script reads a TradingView Strategy Tester CSV export and produces a verified clean float array of per-trade P&L values, with all simulation parameters configurable from a single top-of-file CONFIG block, and all error conditions surfaced as readable messages rather than Python tracebacks.
+**Depends on**: Phase 8
+**Requirements**: CFG-01, INGEST-01, INGEST-02, INGEST-03
+**Success Criteria** (what must be TRUE):
+  1. Running `python monte_carlo.py` with a valid TradingView CSV produces a printed confirmation of how many trades were loaded (e.g., "Loaded 87 trades from trades.csv") with no Python traceback
+  2. All simulation parameters (N_SIMULATIONS, STARTING_EQUITY, RUIN_THRESHOLD, PROP_DRAWDOWN_LIMIT, PROP_PROFIT_TARGET, INPUT_FILE) are visible and editable in a clearly labeled CONFIG block at the top of the file — no parameter is buried in function bodies
+  3. Running the script with a missing file, an empty CSV, a CSV with no recognizable profit column, or fewer than 20 trades exits with a human-readable error message (not a traceback); a 20–50 trade CSV prints a warning but continues
+  4. The loaded trade array contains only per-trade P&L floats from exit rows — entry rows (which carry zero P&L) are filtered out before the array is returned
+**Plans**: TBD
+
+Plans:
+- [ ] 09-01-PLAN.md — CONFIG block, requirements.txt, script scaffold; CSV ingestion with UTF-8-BOM-safe encoding, defensive column alias mapping, exit-row filter, and human-readable error/warning handling (CFG-01, INGEST-01, INGEST-02, INGEST-03)
+
+#### Phase 10: Simulation Engine and Analysis
+**Goal**: The simulation engine generates 10,000 bootstrap equity curves from the loaded trade array, then computes all derived metrics — per-simulation max drawdown, final equity, probability of ruin, prop firm pass rate, and full percentile bands across all curves at each trade step — using vectorized numpy operations with no Python-level loops over iterations.
+**Depends on**: Phase 9
+**Requirements**: SIM-01, SIM-02, ANLYS-01, ANLYS-02, ANLYS-03, ANLYS-04, ANLYS-05
+**Success Criteria** (what must be TRUE):
+  1. The bootstrap call produces an (N, n_trades+1) float64 matrix in a single vectorized numpy operation — no Python for-loop over iterations exists in the simulation code
+  2. Each row of the equity matrix is a complete equity curve starting at STARTING_EQUITY; cumulative sum is correctly applied so the first column equals STARTING_EQUITY and the last column equals STARTING_EQUITY plus that run's cumulative P&L
+  3. Max drawdown per simulation is computed using running-peak logic (peak minus trough at each step), producing a (N,) array where a run that never draws down has value 0
+  4. Probability of ruin prints as a scalar percentage that rises predictably when RUIN_THRESHOLD is loosened and falls when the input trade array has a strong positive edge — manual sanity-check confirms the direction
+  5. The (7, n_trades+1) percentile band matrix used for the equity curve chart is computed empirically across the N simulation curves (not from a Gaussian formula), at the 10/25/50/75/90/95/99 percentile levels
+**Plans**: TBD
+
+Plans:
+- [ ] 10-01-PLAN.md — Bootstrap resampling matrix (SIM-01, SIM-02); max drawdown per run via running-peak, final equity array (ANLYS-01, ANLYS-02); P(ruin) and P(pass) scalar calculations (ANLYS-03, ANLYS-04); percentile band matrix across all simulations at each trade step (ANLYS-05)
+
+#### Phase 11: Console Output
+**Goal**: The script prints a formatted summary table to stdout that validates simulation math before any chart is rendered — showing input trade statistics from the raw CSV and simulated outcome percentiles side-by-side, with probability of ruin and prop firm pass rate displayed prominently at the top.
+**Depends on**: Phase 10
+**Requirements**: CONS-01
+**Success Criteria** (what must be TRUE):
+  1. Running the script against a known trade set prints a table where total trades, win rate, average winner, average loser, and profit factor all match manual calculations from the same CSV
+  2. The simulated percentile table rows (10th through 99th) show both final equity and max drawdown columns — the 50th percentile final equity should be close to (but not identical to) the historical total P&L, confirming bootstrap randomness is working
+  3. Probability of ruin and prop firm pass rate appear at the top of the console output, clearly labeled, before the percentile table
+**Plans**: TBD
+
+Plans:
+- [ ] 11-01-PLAN.md — Console summary table: input trade stats block (total trades, win rate, avg win/loss, profit factor), P(ruin) and P(pass) header lines, simulated outcome percentile table at 10/25/50/75/90/95/99 for final equity and max drawdown (CONS-01)
+
+#### Phase 12: Visualisation
+**Goal**: The script produces three matplotlib figures — a drawdown distribution histogram, a return distribution histogram, and an equity curve confidence interval chart — each annotated with prop firm reference lines and percentile markers so the trader can visually assess whether the SSR strategy is viable for the $50k prop evaluation.
+**Depends on**: Phase 11
+**Requirements**: CHART-01, CHART-02, CHART-03
+**Success Criteria** (what must be TRUE):
+  1. The drawdown histogram shows the distribution of max drawdowns across all N simulations, with annotated vertical lines at the 50/75/90/95/99th percentile drawdowns and a distinct red vertical line at PROP_DRAWDOWN_LIMIT — the trader can read off immediately what fraction of simulations exceeded the prop firm's limit
+  2. The return histogram shows the distribution of final equity across all N simulations, annotated with mean, median, and std deviation values, a green vertical line at PROP_PROFIT_TARGET, and a marker showing the actual historical return — the trader can see at a glance whether the historical result was typical or an outlier
+  3. The equity curve chart shows shaded confidence bands at the 10/25/75/90th percentile ranges, a median curve, the historical equity overlay in a distinct color, and horizontal reference lines at starting equity, profit target, and drawdown limit — all three reference lines are labeled so the chart is readable without consulting the config block
+**Plans**: TBD
+
+Plans:
+- [ ] 12-01-PLAN.md — Drawdown distribution histogram with percentile axvline annotations and PROP_DRAWDOWN_LIMIT reference line (CHART-01)
+- [ ] 12-02-PLAN.md — Return distribution histogram with mean/median/std annotations, PROP_PROFIT_TARGET line, and historical return marker (CHART-02)
+- [ ] 12-03-PLAN.md — Equity curve confidence interval plot: fill_between() for 10/25/75/90th bands, median curve, historical overlay, three labeled horizontal reference lines (CHART-03)
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12
 
-| Phase | Plans Complete | Status | Completed |
-|-------|----------------|--------|-----------|
-| 1. Foundation | 3/3 | Complete   | 2026-03-15 |
-| 2. HTF Bias Engine | 2/2 | Complete   | 2026-03-16 |
-| 3. Sweep and BOS Detection | 2/2 | Complete   | 2026-03-16 |
-| 4. Zone Detection | 2/2 | Complete   | 2026-03-16 |
-| 5. Confluence and SSR Status Panel | 2/2 | Complete   | 2026-03-22 |
-| 6. Polish and Toggles | 1/1 | Complete   | 2026-03-22 |
-| 7. Signal Layer | 2/2 | Complete   | 2026-03-23 |
-| 8. Strategy Script | 2/2 | Complete   | 2026-03-24 |
+| Phase | Milestone | Plans Complete | Status | Completed |
+|-------|-----------|----------------|--------|-----------|
+| 1. Foundation | v1.0 | 3/3 | Complete | 2026-03-15 |
+| 2. HTF Bias Engine | v1.0 | 2/2 | Complete | 2026-03-16 |
+| 3. Sweep and BOS Detection | v1.0 | 2/2 | Complete | 2026-03-16 |
+| 4. Zone Detection | v1.0 | 2/2 | Complete | 2026-03-16 |
+| 5. Confluence and SSR Status Panel | v1.0 | 2/2 | Complete | 2026-03-22 |
+| 6. Polish and Toggles | v1.0 | 1/1 | Complete | 2026-03-22 |
+| 7. Signal Layer | v1.1 | 2/2 | Complete | 2026-03-23 |
+| 8. Strategy Script | v1.1 | 2/2 | Complete | 2026-03-24 |
+| 9. Data Foundation | v2.0 | 0/1 | Not started | - |
+| 10. Simulation Engine and Analysis | v2.0 | 0/1 | Not started | - |
+| 11. Console Output | v2.0 | 0/1 | Not started | - |
+| 12. Visualisation | v2.0 | 0/3 | Not started | - |
